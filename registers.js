@@ -1,5 +1,5 @@
 // Monumentenregisters: Historic England (NHLE) en het Rijksmonumentenregister (RCE).
-import { naarRD, inNederland } from './vroeger.js?v=9';
+import { naarRD, inNederland } from './vroeger.js?v=10';
 
 export const REGISTERS = { he: 'Historic England', rce: 'Rijksmonumentenregister' };
 export const registerUrl = (r, nr) => r === 'he' ? `https://historicengland.org.uk/listing/the-list/list-entry/${nr}` : `https://monumentenregister.cultureelerfgoed.nl/monumenten/${nr}`;

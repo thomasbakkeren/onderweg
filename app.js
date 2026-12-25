@@ -1,7 +1,7 @@
-import { SOORTEN, STANDAARD, HANDIG, afstand, zoekPlekken, haalRoutes, rangschik, haalTekst, monumentTekst } from './bronnen.js?v=9';
-import { AIS, maakVraag, verklein, deel } from './foto.js?v=9';
-import { REGISTERS, registerUrl } from './registers.js?v=9';
-import { JAREN, inNederland, oudeKaart } from './vroeger.js?v=9';
+import { SOORTEN, GROEPEN, PRAKTISCH, STANDAARD, werkSoortenBij, HANDIG, afstand, zoekPlekken, haalRoutes, rangschik, haalTekst, monumentTekst } from './bronnen.js?v=10';
+import { AIS, maakVraag, verklein, deel } from './foto.js?v=10';
+import { REGISTERS, registerUrl } from './registers.js?v=10';
+import { JAREN, inNederland, oudeKaart } from './vroeger.js?v=10';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const meter = d => d < 950 ? `${Math.max(10, Math.round(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.0', '').replace('.', ',')} km`;
@@ -10,6 +10,8 @@ const lees = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; 
 const schrijf = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* privémodus */ } };
 
 let profiel = { soorten: STANDAARD, handig: false, routes: false, straal: 1000, uitleg: 'kort', taal: 'nl', ai: 'anders', ...lees('profiel', {}) };
+profiel.soorten = profiel.soorten === STANDAARD ? STANDAARD : werkSoortenBij(profiel.soorten, profiel.versie);
+const FOTOSOORTEN = Object.keys(SOORTEN).filter(s => !PRAKTISCH.includes(s) || s === 'pub');
 let hier = null, midden = null, laatste = 0, plekken = [], handig = [], getoond = [], alles = false, volgt = false, wacht = null, beurt = 0, dbeurt = 0;
 
 const start = lees('plek', { lat: 52.95, lon: 0.95, z: 11 }); // eerste keer: de kust van Norfolk
@@ -151,11 +153,11 @@ const http = u => { try { const x = new URL(u); return /^https?:$/.test(x.protoc
 const TALEN = { en: 'Engels', nl: 'Nederlands', fr: 'Frans', de: 'Duits' };
 async function open(p) {
   const nr = ++dbeurt, t = p.tags;
-  const feiten = [['Afstand', ver(p)], p.sinds && ['Uit', `${p.sinds.tekst} (volgens ${p.sinds.bron})`], p.tot && ['Bestond tot', `${p.tot} (mogelijk is er niets meer te zien)`], p.monument && ['Beschermd', `${p.monument.r === 'rce' ? 'Rijksmonument' : p.monument.rang ? `Grade ${p.monument.rang}` : p.monument.scheduled ? 'Scheduled monument' : 'Listed building'}${p.monument.sinds ? `, sinds ${p.monument.sinds}` : ''} (${REGISTERS[p.monument.r]})`], p.monument?.soortnaam && ['Categorie', p.monument.soortnaam], p.namen?.length && ['Voor', p.namen.join(', ')], t.architect && ['Architect', t.architect], t.fee === 'yes' && ['Toegang', 'Betaald'], t.opening_hours && ['Open', `${t.opening_hours} (kan verouderd zijn)`], t.description && ['Over', t.description], t.inscription && ['Opschrift', t.inscription]].filter(Boolean);
+  const feiten = [['Afstand', ver(p)], p.sinds && ['Uit', `${p.sinds.tekst} (volgens ${p.sinds.bron})`], p.tot && ['Bestond tot', `${p.tot} (mogelijk is er niets meer te zien)`], p.monument && ['Beschermd', `${p.monument.r === 'rce' ? 'Rijksmonument' : p.monument.rang ? `Grade ${p.monument.rang}` : p.monument.scheduled ? 'Scheduled monument' : 'Listed building'}${p.monument.sinds ? `, sinds ${p.monument.sinds}` : ''} (${REGISTERS[p.monument.r]})`], p.monument?.soortnaam && ['Categorie', p.monument.soortnaam], p.namen?.length && ['Voor', p.namen.join(', ')], t['addr:street'] && ['Adres', `${t['addr:street']} ${t['addr:housenumber'] || ''}`.trim()], t.architect && ['Architect', t.architect], t.fee === 'yes' && ['Toegang', 'Betaald'], t.opening_hours && ['Open', `${t.opening_hours} (kan verouderd zijn)`], t.description && ['Over', t.description], t.inscription && ['Opschrift', t.inscription]].filter(Boolean);
   const site = http(t.website || t['contact:website']);
   const links = [site && [site, 'Website'], p.osm && [p.osm, 'OpenStreetMap'], p.monument && [registerUrl(p.monument.r, p.monument.nr), REGISTERS[p.monument.r]], p.vici && [p.vici.url, 'Bekijk op Vici.org'], p.qid && [`https://www.wikidata.org/wiki/${p.qid}`, 'Wikidata'], [`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${p.lat},${p.lon}`, 'Loop erheen']].filter(Boolean);
   const heeft = Object.keys(p.wiki).length;
-  $('dinhoud').innerHTML = `<div id="dfoto"></div><p class="soort">${SOORTEN[p.soort].een}</p><h2 id="dtitel">${esc(p.naam)}</h2><dl>${feiten.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl><p id="tekst">${heeft ? 'Verhaal ophalen…' : p.vici ? esc(p.vici.tekst || 'Op Vici.org vind je meer over deze plek.') : p.monument ? 'Geen Wikipedia-artikel gevonden. In het monumentenregister vind je de officiële beschrijving.' : 'Over deze plek is geen Wikipedia-artikel gevonden.'}</p><p id="taalnoot" class="klein">${!heeft && p.vici ? 'Bron: Vici.org (CC BY-SA 3.0).' : ''}</p><div class="links" id="dlinks">${links.map(([u, n]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div><button class="hoofd" type="button" id="dsluit">Sluiten</button>`;
+  $('dinhoud').innerHTML = `<div id="dfoto"></div><p class="soort">${SOORTEN[p.soort].een}</p><h2 id="dtitel">${esc(p.naam)}</h2><dl>${feiten.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl><p id="tekst">${heeft ? 'Verhaal ophalen…' : p.vici ? esc(p.vici.tekst || 'Op Vici.org vind je meer over deze plek.') : p.monument ? 'Geen Wikipedia-artikel gevonden. In het monumentenregister vind je de officiële beschrijving.' : PRAKTISCH.includes(p.soort) ? 'Kijk vooraf even of het open is.' : 'Over deze plek is geen Wikipedia-artikel gevonden.'}</p><p id="taalnoot" class="klein">${!heeft && p.vici ? 'Bron: Vici.org (CC BY-SA 3.0).' : ''}</p><div class="links" id="dlinks">${links.map(([u, n]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div><button class="hoofd" type="button" id="dsluit">Sluiten</button>`;
   $('dsluit').onclick = () => $('detail').close();
   if (!$('detail').open) $('detail').showModal();
   $('detail').scrollTop = 0;
@@ -180,13 +182,24 @@ async function open(p) {
 }
 for (const d of [$('detail'), $('profiel'), $('fotovak')]) d.addEventListener('click', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) d.close(); } });
 
-$('soorten').innerHTML = Object.entries(SOORTEN).map(([k, s]) => `<label><input type="checkbox" name="soort" value="${k}"><span>${s.naam}</span></label>`).join('');
+$('soorten').innerHTML = GROEPEN.map((g, i) => `<div class="groep"><label class="gkop"><input type="checkbox" data-groep="${i}" aria-describedby="gs${i}"><i aria-hidden="true">${g.teken}</i><b>${g.naam}</b><small id="gs${i}"></small><em aria-hidden="true"></em></label>${g.soorten.length > 1 ? `<button type="button" class="verfijn" aria-expanded="false" aria-controls="gd${i}" aria-label="${g.naam} verfijnen"></button>` : ''}<div class="keuze" id="gd${i}" hidden>${g.soorten.map(k => `<label><input type="checkbox" name="soort" value="${k}"><span>${SOORTEN[k].naam}</span></label>`).join('')}</div></div>`).join('');
+const groepVakjes = i => [...$(`gd${i}`).querySelectorAll('input')];
+function toonGroepen() {
+  GROEPEN.forEach((g, i) => {
+    const aan = groepVakjes(i).filter(v => v.checked).map(v => v.value), kop = $('soorten').querySelector(`[data-groep="${i}"]`);
+    kop.checked = aan.length === g.soorten.length; kop.indeterminate = aan.length > 0 && !kop.checked;
+    $(`gs${i}`).textContent = kop.indeterminate ? `${aan.length} van ${g.soorten.length} gekozen` : g.kort;
+  });
+}
+$('soorten').onchange = e => { const i = e.target.dataset.groep; if (i != null) groepVakjes(i).forEach(v => { v.checked = e.target.checked; }); $('pfout').textContent = ''; toonGroepen(); };
+$('soorten').onclick = e => { const b = e.target.closest('.verfijn'); if (b) { const open = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', open); $(b.getAttribute('aria-controls')).hidden = !open; } };
 $('stralen').innerHTML = STRALEN.map(s => `<label><input type="radio" name="straal" value="${s}"><span>${meter(s)}</span></label>`).join('');
 $('ais').innerHTML = Object.entries(AIS).map(([k, a]) => `<label><input type="radio" name="ai" value="${k}"><span>${a.naam}</span></label>`).join('');
 $('ais').onchange = e => { $('applehulp').hidden = e.target.value !== 'apple'; };
 const form = $('profiel').querySelector('form');
 $('profielknop').onclick = () => {
   form.querySelectorAll('[name=soort]').forEach(i => { i.checked = profiel.soorten.includes(i.value); });
+  toonGroepen();
   form.elements.handig.checked = profiel.handig; form.elements.routes.checked = profiel.routes;
   for (const n of ['straal', 'uitleg', 'taal', 'ai']) form.elements[n].value = String(profiel[n]);
   $('applehulp').hidden = profiel.ai !== 'apple'; $('pfout').textContent = ''; $('profiel').showModal();
@@ -194,7 +207,7 @@ $('profielknop').onclick = () => {
 form.onsubmit = e => {
   const f = new FormData(form), soorten = f.getAll('soort');
   if (!soorten.length) { e.preventDefault(); $('pfout').textContent = 'Kies minstens één onderwerp.'; return; }
-  profiel = { soorten, handig: f.has('handig'), routes: f.has('routes'), straal: +f.get('straal'), uitleg: f.get('uitleg'), taal: f.get('taal'), ai: f.get('ai') };
+  profiel = { versie: 2, soorten, handig: f.has('handig'), routes: f.has('routes'), straal: +f.get('straal'), uitleg: f.get('uitleg'), taal: f.get('taal'), ai: f.get('ai') };
   schrijf('profiel', profiel); alles = false;
   if (midden) zoek(volgt && hier ? hier : midden, true);
 };
@@ -221,8 +234,8 @@ $('camera').onchange = async e => {
   try {
     plek = await plekNu();
     // Je voorkeuren tellen hier niet mee: je kunt van alles fotograferen.
-    let r = await zoekPlekken(plek, 500, Object.keys(SOORTEN));
-    if (!r.plekken.length && nr === fbeurt) { $('fstatus').textContent = 'Niets binnen 500 m, verder kijken…'; r = await zoekPlekken(plek, 1500, Object.keys(SOORTEN)); }
+    let r = await zoekPlekken(plek, 500, FOTOSOORTEN);
+    if (!r.plekken.length && nr === fbeurt) { $('fstatus').textContent = 'Niets binnen 500 m, verder kijken…'; r = await zoekPlekken(plek, 1500, FOTOSOORTEN); }
     lukt = !r.mis.includes('OpenStreetMap');
     if (nr !== fbeurt) return;
     fkandidaten = r.plekken.map(p => ({ ...p, d: afstand(plek, p) })).sort((a, b) => a.d - b.d).slice(0, 5);

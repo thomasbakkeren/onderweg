@@ -1,5 +1,5 @@
 // Haalt plekken op uit OpenStreetMap, Wikipedia en Wikidata, voegt ze samen en geeft ze een score.
-import { REGISTERS, registerBij, nummerUitTags, haalRegister, haalOmschrijving } from './registers.js?v=9';
+import { REGISTERS, registerBij, nummerUitTags, haalRegister, haalOmschrijving } from './registers.js?v=10';
 
 export const SOORTEN = {
   kerk:     { naam: 'Kerken', een: 'Kerk', kleur: '#7a3b69' },
@@ -12,13 +12,37 @@ export const SOORTEN = {
   eten:     { naam: 'Koffie, thee en lunch', een: 'Koffie, thee of lunch', kleur: '#a14a00' },
   kust:     { naam: 'Strand en kust', een: 'Strand of kust', kleur: '#00707f' },
   dieren:   { naam: 'Vogels en dieren', een: 'Vogels en dieren', kleur: '#55692a' },
-  kunst:    { naam: 'Musea en kunst', een: 'Museum of kunst', kleur: '#a3246a' },
+  museum:   { naam: 'Musea', een: 'Museum', kleur: '#a3246a' },
+  kunst:    { naam: 'Kunst en galeries', een: 'Kunst', kleur: '#b0308a' },
   historisch: { naam: 'Historische gebouwen', een: 'Historisch gebouw', kleur: '#6a4a3a' },
+  gedenk:   { naam: 'Monumenten en gedenktekens', een: 'Monument of gedenkteken', kleur: '#5a5348' },
+  architect: { naam: 'Werk van architecten', een: 'Gebouw van een architect', kleur: '#34568b' },
   tuin:     { naam: 'Tuinen en parken', een: 'Tuin of park', kleur: '#1d7a55' },
   bomen:    { naam: 'Bijzondere bomen en geologie', een: 'Boom of geologie', kleur: '#4d4a8f' },
+  restaurant: { naam: 'Restaurants', een: 'Restaurant', kleur: '#b3401f' },
+  winkel:   { naam: 'Leuke winkels en markten', een: 'Winkel of markt', kleur: '#8a3fa0' },
+  boodschap: { naam: 'Boodschappen', een: 'Boodschappen', kleur: '#2f6f8f' },
 };
+// Zo staan de onderwerpen in het profiel: een hoofdgroep zet je in één keer aan, daarbinnen kun je verfijnen.
+export const GROEPEN = [
+  { naam: 'Archeologie', kort: 'Opgravingen, grafheuvels', teken: '🏺', soorten: ['archeo'] },
+  { naam: 'Geschiedenis', kort: 'Oorlog, monumenten', teken: '📜', soorten: ['oorlog', 'gedenk'] },
+  { naam: 'Architectuur', kort: 'Kerken, kastelen, molens', teken: '🏰', soorten: ['kerk', 'kasteel', 'molen', 'historisch', 'architect'] },
+  { naam: 'Natuur', kort: 'Uitzicht, kust, dieren', teken: '🌿', soorten: ['natuur', 'kust', 'dieren', 'tuin', 'bomen'] },
+  { naam: 'Musea en kunst', kort: 'Musea, galeries, beelden', teken: '🖼️', soorten: ['museum', 'kunst'] },
+  { naam: 'Eten en drinken', kort: 'Koffie, restaurants, pubs', teken: '☕', soorten: ['eten', 'restaurant', 'pub'] },
+  { naam: 'Winkels', kort: 'Leuke winkels, boodschappen', teken: '🛍️', soorten: ['winkel', 'boodschap'] },
+];
+// Voor deze plekken is er zelden een verhaal; ze doen niet mee bij het herkennen van een foto.
+export const PRAKTISCH = ['eten', 'restaurant', 'pub', 'winkel', 'boodschap'];
 // Hiermee begint een nieuw profiel; de overige onderwerpen zet je zelf aan.
-export const STANDAARD = ['kerk', 'kasteel', 'molen', 'natuur', 'oorlog', 'archeo', 'pub'];
+export const STANDAARD = ['archeo', 'oorlog', 'gedenk', 'kerk', 'kasteel', 'molen', 'natuur', 'pub'];
+// Twee onderwerpen zijn later gesplitst: wie ze al had aangevinkt, houdt alles wat erin zat.
+const GESPLITST = { kunst: ['museum', 'kunst'], historisch: ['historisch', 'gedenk'] };
+export const werkSoortenBij = (soorten, versie) => {
+  const l = [...new Set((Array.isArray(soorten) ? soorten : []).flatMap(s => versie >= 2 ? s : GESPLITST[s] || s))].filter(s => SOORTEN[s]);
+  return l.length ? l : STANDAARD;
+};
 
 // Wel op de kaart, niet tussen de aanraders.
 export const HANDIG = {
@@ -31,7 +55,7 @@ export const HANDIG = {
   schuil:   { naam: 'Schuilplek', teken: 'S' },
   bord:     { naam: 'Informatiebord', teken: 'i' },
 };
-const HISTORISCH = /^(building|house|bridge|railway_station|market_cross|market|monument|city_walls|industrial|yes)$/;
+const HISTORISCH = /^(building|house|bridge|railway_station|market_cross|market|city_walls|industrial|yes)$/;
 
 const FILTERS = {
   kerk: ['[amenity=place_of_worship]', '[historic~"^(church|chapel|monastery|abbey)$"]'],
@@ -44,10 +68,19 @@ const FILTERS = {
   eten: ['[amenity=cafe]', '[shop~"^(bakery|farm)$"]'],
   kust: ['[natural=beach]', '[man_made~"^(lighthouse|pier)$"]'],
   dieren: ['[leisure~"^(bird_hide|nature_reserve)$"]', '[tourism~"^(zoo|aquarium)$"]'],
-  kunst: ['[tourism~"^(museum|gallery|artwork)$"]'],
+  museum: ['[tourism=museum]'],
+  kunst: ['[tourism~"^(gallery|artwork)$"]'],
+  gedenk: ['[historic~"^(monument|wayside_cross)$"][name]', '[historic=memorial][name][memorial!~"^(stolperstein|bench|war_memorial)$"]'],
+  architect: ['[building][architect][name]'],
   historisch: [`[historic~"${HISTORISCH.source}"][name]`],
   tuin: ['[leisure~"^(garden|park)$"][name]'],
   bomen: ['[natural=tree][name]', '[natural=tree][denotation~"^(natural_monument|landmark)$"]', '[natural~"^(cave_entrance|cliff|rock|stone|arch)$"][name]', '[geological][name]'],
+};
+// Hiervan liggen er in een stad honderden. Ze krijgen een eigen, begrensd deel van het antwoord, zodat ze de andere plekken niet verdringen.
+const DRUK = {
+  restaurant: ['[amenity=restaurant][name]'],
+  winkel: ['[shop~"^(antiques|books|gift|art|craft|pottery|second_hand|charity|cheese|chocolate|confectionery|deli|farm|wine|tea|outdoor)$"][name]', '[amenity=marketplace]'],
+  boodschap: ['[shop~"^(supermarket|convenience|greengrocer|butcher|bakery)$"][name]'],
 };
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 
@@ -64,8 +97,10 @@ async function json(url, opties = {}, ms = 25000) {
 
 export function overpassVraag(p, straal, soorten, handig) {
   const rond = (r, f) => `nwr(around:${r},${p.lat.toFixed(5)},${p.lon.toFixed(5)})${f};`;
-  const filters = [...new Set(soorten.flatMap(s => FILTERS[s]))];
-  let v = `[out:json][timeout:25];(${filters.map(f => rond(straal, f)).join('')});out center tags 1500;`;
+  const filters = [...new Set(soorten.flatMap(s => FILTERS[s] || []))];
+  let v = '[out:json][timeout:25];';
+  if (filters.length) v += `(${filters.map(f => rond(straal, f)).join('')});out center tags 1500;`;
+  for (const s of soorten) if (DRUK[s]) v += `(${DRUK[s].map(f => rond(Math.min(straal, 2000), f)).join('')});out center tags 300;`;
   if (handig) v += `(${['[amenity~"^(toilets|drinking_water|parking)$"]', '[drinking_water=yes]', '[highway=bus_stop]', '[tourism=picnic_site]', '[amenity=shelter][shelter_type!=public_transport]', '[information=board]'].map(f => rond(Math.min(straal, 2000), f)).join('')});out center tags 1000;`
     + `(${['[amenity=bench]', '[leisure=picnic_table]'].map(f => rond(Math.min(straal, 1000), f)).join('')});out center tags 1000;`;
   // Apart, want in steden liggen er honderden: zo verdringen ze de andere plekken niet.
@@ -81,7 +116,8 @@ export function soortenVanTags(t) {
   als([t.man_made, t.building, h].some(v => /^(windmill|watermill|mill)$/.test(v || '')), 'molen');
   als(t.memorial === 'war_memorial' || t.memorial === 'stolperstein' || t.military === 'bunker' || /^(bunker|battlefield|cannon|tank|aircraft|pillbox)$/.test(h), 'oorlog');
   als(t.amenity === 'place_of_worship' || /^(church|chapel|monastery|abbey)$/.test(h), 'kerk');
-  als(/^(museum|gallery|artwork)$/.test(t.tourism || ''), 'kunst');
+  als(t.tourism === 'museum', 'museum');
+  als(/^(gallery|artwork)$/.test(t.tourism || ''), 'kunst');
   als(/^(archaeological_site|tomb|tumulus|megalith|standing_stone)$/.test(h), 'archeo');
   als(/^(castle|fort|manor|ruins|city_gate|tower)$/.test(h), 'kasteel');
   als(t.amenity === 'cafe' || /^(bakery|farm)$/.test(t.shop || ''), 'eten');
@@ -93,7 +129,12 @@ export function soortenVanTags(t) {
   als(n === 'cliff', 'natuur', 'bomen');
   als(/^(tree|cave_entrance|rock|stone|arch)$/.test(n) || t.geological, 'bomen');
   als(/^(garden|park)$/.test(t.leisure || '') && !/^(private|no)$/.test(t.access || ''), 'tuin');
+  als(/^(monument|wayside_cross)$/.test(h) || (h === 'memorial' && !/^(stolperstein|bench|war_memorial)$/.test(t.memorial || '')), 'gedenk');
   als(HISTORISCH.test(h), 'historisch');
+  als(t.building && t.architect, 'architect');
+  als(t.amenity === 'restaurant', 'restaurant');
+  als(/^(antiques|books|gift|art|craft|pottery|second_hand|charity|cheese|chocolate|confectionery|deli|farm|wine|tea|outdoor)$/.test(t.shop || '') || t.amenity === 'marketplace', 'winkel');
+  als(/^(supermarket|convenience|greengrocer|butcher|bakery)$/.test(t.shop || ''), 'boodschap');
   return uit;
 }
 
@@ -119,6 +160,7 @@ function naamloos(t, soort) {
   if (t.man_made === 'lighthouse') return 'Vuurtoren';
   if (t.tourism === 'artwork') return 'Kunstwerk';
   if (t.natural === 'tree') return 'Bijzondere boom';
+  if (t.amenity === 'marketplace') return 'Markt';
   if (soort === 'molen') return 'Molen';
   if (soort === 'archeo') return 'Archeologische plek';
   return null; // andere naamloze plekken zeggen te weinig
@@ -210,14 +252,17 @@ export const haalRoutes = async (p, straal) => osmNaarRoutes(await vraagOverpass
 // Wikipedia-artikelen zonder OSM-plek indelen op titel en korte omschrijving. De eerste treffer telt.
 const WOORDEN = [
   [['molen'], /\b(wind|water|tower|post|smock|drainage)?\s?mill\b|molen\b/i],
-  [['oorlog', 'kunst'], /\b(war|military|aviation|regimental) museum\b|oorlogsmuseum/i],
-  [['kunst'], /\b(museum|art gallery|sculpture|statue)\b|museum\b|standbeeld|kunstwerk/i],
+  [['oorlog', 'museum'], /\b(war|military|aviation|regimental) museum\b|oorlogsmuseum/i],
+  [['kunst', 'museum'], /\b(art museum|art gallery)\b|kunstmuseum/i],
+  [['kunst'], /\b(sculpture|statue)\b|standbeeld|kunstwerk/i],
+  [['museum'], /museum\b/i],
   [['oorlog'], /\b(battle|war memorial|raf |airfield|bunker|pillbox|battery|military)\b|slag bij|vliegbasis|oorlog/i],
   [['kerk'], /\b(church|chapel|cathedral|priory|abbey|friary|monastery|minster)\b|kerk\b|kapel\b|klooster|abdij|kathedraal/i],
   [['historisch'], /\b(guildhall|market hall|town hall|city hall|market cross|bridge|viaduct|heritage railway|(former|disused|closed) (railway )?station)\b|stadhuis|\bbrug\b|voormalig station/i],
   [['tuin'], /\b(gardens?|public park|urban park|country park|arboretum)\b|tuinen\b|stadspark|arboretum/i],
   [['kasteel'], /\b(castle|fort|ruins?|ruined|country house|manor|hall)\b|kasteel|ruïne|landhuis|vesting/i],
   [['archeo'], /\b(archaeolog\w*|roman|iron age|bronze age|neolithic|barrow|henge|hill ?fort|tumulus)\b|archeolog|romeins|grafheuvel|hunebed/i],
+  [['gedenk'], /\b(memorial|obelisk)\b(?! (hall|hospital|park|ground|church|garden|library|school))|gedenkteken|herdenkingsmonument|(^|['’]s )monument\b/i],
   [['dieren'], /\b(zoo|aquarium|wildlife park|bird (reserve|sanctuary|observatory)|seal (colony|sanctuary))\b|dierentuin|vogelreservaat/i],
   [['kust', 'natuur'], /\b(beach|lighthouse)\b|strand\b|vuurtoren/i],
   [['kust'], /\bpier\b/i],
@@ -320,6 +365,7 @@ function soortVanMonument(m) {
     if (/molen/i.test(t)) return 'molen';
     if (/^kasteel/i.test(t)) return 'kasteel';
     if (/^(fort|omwalling|kazemat|bomvrij|open verdedigingswerk)/i.test(t)) return 'oorlog';
+    if (/^gedenkteken/i.test(t)) return 'gedenk';
     return /^tuin/i.test(t) ? 'tuin' : 'historisch';
   }
   if (m.scheduled) return /\bcastle\b/i.test(m.naam) ? 'kasteel' : /\b(church|priory|abbey|chapel|friary)\b/i.test(m.naam) ? 'kerk' : /\bwindmill\b/i.test(m.naam) ? 'molen' : 'archeo';
@@ -329,7 +375,7 @@ function soortVanMonument(m) {
   return s === 'molen' && !/(mill|mill house)$/i.test(kop) ? 'historisch' : s || 'historisch';
 }
 // Wel beschermd, maar niet iets om voor om te lopen.
-const BIJZAAK = /\b(walls?|gates?|gateway|gatepiers|railings|barns?|stables?|cottages?|outbuildings?|tombs?|headstones?|monument to .* in churchyard|telephone kiosk|coach house|cartshed|granary|dovecote range)\b/i;
+const BIJZAAK = /\b(memorial stones?|memorial to .* metres|walls?|gates?|gateway|gatepiers|railings|barns?|stables?|cottages?|outbuildings?|tombs?|headstones?|monument to .* in churchyard|telephone kiosk|coach house|cartshed|granary|dovecote range)\b/i;
 const GEWOON = /woonhuis|woning|bijgebouw|onderdeel|onderdelen woning|erfscheiding|boerderij|opslag|stoep|tuin|vanwege|straatmeubilair|^industrie$|handel en kantoor|winkel|begraafplaats/i;
 
 export function voegMonumentenToe(plekken, monumenten, soorten, hier) {
@@ -372,7 +418,7 @@ export function osmDatum(s) {
   return s;
 }
 // Bij ruïnes en opgravingen hoort een einddatum er juist bij; bij deze soorten is de plek meestal verdwenen.
-const KANWEG = new Set(['kerk', 'molen', 'historisch', 'kunst', 'pub']);
+const KANWEG = new Set(['kerk', 'molen', 'historisch', 'museum', 'kunst', 'gedenk', 'pub']);
 export async function haalDatums(plekken) {
   const ids = [...new Set(plekken.map(p => p.qid).filter(Boolean))].slice(0, 200);
   if (!ids.length) return;

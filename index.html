@@ -4,7 +4,7 @@
 <title>Onderweg</title>
 <meta name="theme-color" content="#0f4c5c"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Onderweg">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icoon-glas-180.png"><link rel="icon" href="icoon-glas-180.png">
-<link rel="stylesheet" href="leaflet/leaflet.css"><link rel="stylesheet" href="stijl.css?v=9"></head>
+<link rel="stylesheet" href="leaflet/leaflet.css"><link rel="stylesheet" href="stijl.css?v=10"></head>
 <body>
 <header><h1>Onderweg</h1><button id="profielknop" type="button">Mijn profiel</button></header>
 <main>
@@ -23,7 +23,7 @@
     <ol id="lijst"></ol><button id="meer" type="button" hidden></button></section>
 </main>
 <dialog id="profiel" aria-labelledby="ptitel"><form method="dialog"><h2 id="ptitel">Mijn profiel</h2>
-  <fieldset><legend>Wat zie je graag?</legend><div id="soorten"></div></fieldset>
+  <fieldset><legend>Wat zie je graag?</legend><p class="klein" id="soortuitleg">Zet een onderwerp aan, of tik op het pijltje om te verfijnen.</p><div id="soorten"></div></fieldset>
   <fieldset><legend>Extra op de kaart</legend><div class="keuze"><label><input type="checkbox" name="routes" value="1" aria-describedby="handiguitleg"><span>Wandelroutes</span></label><label><input type="checkbox" name="handig" value="1" aria-describedby="handiguitleg"><span>Handig onderweg</span></label></div><p class="klein" id="handiguitleg">Wandelroutes: gemarkeerde routes en knooppunten. Handig onderweg: toiletten, drinkwater, bushaltes, parkeerplaatsen, schuilplekken en informatieborden tot 2 km, bankjes en picknicktafels tot 1 km.</p></fieldset>
   <fieldset><legend>Hoe ver wil je omlopen?</legend><div class="keuze" id="stralen"></div></fieldset>
   <fieldset><legend>Uitleg</legend><div class="keuze"><label><input type="radio" name="uitleg" value="kort"><span>Kort</span></label><label><input type="radio" name="uitleg" value="lang"><span>Uitgebreid</span></label></div></fieldset>
@@ -42,5 +42,5 @@
 <dialog id="fotovak" aria-labelledby="ftitel"><img id="fbeeld" alt="Je foto"><h2 id="ftitel">Is het een van deze?</h2><p id="fstatus" role="status"></p><ol id="flijst"></ol>
   <div id="faivak"><button class="hoofd" id="fvraag" type="button"></button><p class="klein" id="ftip"></p><details><summary>Bekijk de vraag die meegaat</summary><p id="ftekst"></p></details></div>
   <button class="tweede" id="fsluit" type="button">Sluiten</button></dialog>
-<script src="leaflet/leaflet.js"></script><script type="module" src="app.js?v=9"></script>
+<script src="leaflet/leaflet.js"></script><script type="module" src="app.js?v=10"></script>
 </body></html>
