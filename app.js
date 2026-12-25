@@ -1,5 +1,5 @@
-import { SOORTEN, STANDAARD, HANDIG, afstand, zoekPlekken, rangschik, haalTekst } from './bronnen.js?v=4';
-import { AIS, maakVraag, verklein, deel } from './foto.js?v=4';
+import { SOORTEN, STANDAARD, HANDIG, afstand, zoekPlekken, rangschik, haalTekst } from './bronnen.js?v=5';
+import { AIS, maakVraag, verklein, deel } from './foto.js?v=5';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const meter = d => d < 950 ? `${Math.max(10, Math.round(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.0', '').replace('.', ',')} km`;
@@ -28,7 +28,7 @@ function teken() {
     L.marker([p.lat, p.lon], { title: p.naam, alt: p.naam, zIndexOffset: top ? 1000 : 0, icon: L.divIcon({ className: '', iconSize: [32, 32], html: `<div class="pin${top ? '' : ' stip'}" style="--k:${SOORTEN[p.soort].kleur}">${top ? i + 1 : ''}</div>` }) }).on('click', () => open(p)).addTo(pins);
   });
   const n = alles ? getoond.length : Math.min(5, getoond.length);
-  $('lijst').innerHTML = getoond.slice(0, n).map((p, i) => `<li><button type="button" data-i="${i}"><span class="pin" style="--k:${SOORTEN[p.soort].kleur}">${i + 1}</span><span><strong>${esc(p.naam)}</strong><small>${[SOORTEN[p.soort].een, p.sinds && esc(p.sinds.tekst), (Object.keys(p.wiki).length || p.vici?.tekst) && 'met verhaal'].filter(Boolean).join(' · ')}</small></span><span class="m">${ver(p)}</span></button></li>`).join('');
+  $('lijst').innerHTML = getoond.slice(0, n).map((p, i) => `<li><button type="button" data-i="${i}"><span class="pin" style="--k:${SOORTEN[p.soort].kleur}">${i + 1}</span><span><strong>${esc(p.naam)}</strong><small>${[SOORTEN[p.soort].een, p.sinds && esc(p.sinds.tekst), p.tot && `bestond tot ${esc(p.tot)}`, (Object.keys(p.wiki).length || p.vici?.tekst) && 'met verhaal'].filter(Boolean).join(' · ')}</small></span><span class="m">${ver(p)}</span></button></li>`).join('');
   $('meer').hidden = getoond.length <= 5;
   $('meer').textContent = alles ? 'Toon alleen de top 5' : `Toon alle ${getoond.length} plekken`;
   $('kop').textContent = getoond.length ? 'Aanraders voor jou' : 'Niets gevonden';
@@ -74,7 +74,7 @@ async function zoek(p, pasKaart) {
     if (nr !== beurt) return;
     plekken = r.plekken; handig = r.handig; tekenHandig(); teken();
     $('status').textContent = [plekken.length ? `${plekken.length} ${plekken.length === 1 ? 'plek' : 'plekken'} binnen ${meter(profiel.straal)}.` : `Binnen ${meter(profiel.straal)} is niets bekend dat bij je profiel past. Kies een grotere afstand of meer onderwerpen.`,
-      r.mis.length && `Niet bereikbaar: ${r.mis.join(', ')}. De lijst kan onvolledig zijn.`].filter(Boolean).join(' ');
+      r.mis.length && `Niet bereikbaar: ${r.mis.join(', ')}. De lijst kan onvolledig zijn.${r.reden ? ` (Vici.org: ${r.reden})` : ''}`].filter(Boolean).join(' ');
   } catch {
     if (nr !== beurt) return;
     plekken = []; handig = []; tekenHandig(); teken(); $('kop').textContent = 'Zoeken lukte niet';
@@ -111,7 +111,7 @@ const http = u => { try { const x = new URL(u); return /^https?:$/.test(x.protoc
 const TALEN = { en: 'Engels', nl: 'Nederlands', fr: 'Frans', de: 'Duits' };
 async function open(p) {
   const nr = ++dbeurt, t = p.tags;
-  const feiten = [['Afstand', ver(p)], p.sinds && ['Uit', `${p.sinds.tekst} (volgens ${p.sinds.bron})`], t.architect && ['Architect', t.architect], t.fee === 'yes' && ['Toegang', 'Betaald'], t.opening_hours && ['Open', `${t.opening_hours} (kan verouderd zijn)`], t.description && ['Over', t.description], t.inscription && ['Opschrift', t.inscription]].filter(Boolean);
+  const feiten = [['Afstand', ver(p)], p.sinds && ['Uit', `${p.sinds.tekst} (volgens ${p.sinds.bron})`], p.tot && ['Bestond tot', `${p.tot} (mogelijk is er niets meer te zien)`], t.architect && ['Architect', t.architect], t.fee === 'yes' && ['Toegang', 'Betaald'], t.opening_hours && ['Open', `${t.opening_hours} (kan verouderd zijn)`], t.description && ['Over', t.description], t.inscription && ['Opschrift', t.inscription]].filter(Boolean);
   const site = http(t.website || t['contact:website']);
   const links = [site && [site, 'Website'], p.osm && [p.osm, 'OpenStreetMap'], p.vici && [p.vici.url, 'Bekijk op Vici.org'], p.qid && [`https://www.wikidata.org/wiki/${p.qid}`, 'Wikidata'], [`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${p.lat},${p.lon}`, 'Loop erheen']].filter(Boolean);
   const heeft = Object.keys(p.wiki).length;
@@ -173,7 +173,8 @@ $('camera').onchange = async e => {
   try {
     plek = await plekNu();
     // Je voorkeuren tellen hier niet mee: je kunt van alles fotograferen.
-    const r = await zoekPlekken(plek, 500, Object.keys(SOORTEN));
+    let r = await zoekPlekken(plek, 500, Object.keys(SOORTEN));
+    if (!r.plekken.length && nr === fbeurt) { $('fstatus').textContent = 'Niets binnen 500 m, verder kijken…'; r = await zoekPlekken(plek, 1500, Object.keys(SOORTEN)); }
     lukt = !r.mis.includes('OpenStreetMap');
     if (nr !== fbeurt) return;
     fkandidaten = r.plekken.map(p => ({ ...p, d: afstand(plek, p) })).sort((a, b) => a.d - b.d).slice(0, 5);

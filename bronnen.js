@@ -221,7 +221,7 @@ export function voegSamen(plekken, artikelen, soorten) {
 // Vici.org: archeologische atlas van de oudheid (CC BY-SA 3.0, met link naar de bron).
 // De veldnamen zijn niet gedocumenteerd, dus onbekende vormen worden overgeslagen of gemeld in plaats van geraden.
 export function viciNaarPlekken(d) {
-  if (!Array.isArray(d?.features)) throw new Error('vici.org: onverwacht antwoord');
+  if (!Array.isArray(d?.features)) throw new Error('onverwacht antwoord');
   const punten = d.features.filter(f => f?.geometry?.type === 'Point');
   const uit = punten.flatMap(f => {
     const e = f.properties || {}, [lon, lat] = (f.geometry.coordinates || []).map(Number);
@@ -230,7 +230,7 @@ export function viciNaarPlekken(d) {
     if (!naam || !nr || !Number.isFinite(lat) || !Number.isFinite(lon)) return [];
     return [{ id: `vici/${nr}`, naam, soort: 'archeo', lat, lon, echteNaam: true, tags: {}, qid: null, wiki: {}, vici: { url: `https://vici.org/vici/${nr}/`, tekst: schoon(e.summary || e.description) } }];
   });
-  if (punten.length && !uit.length) throw new Error('vici.org: onbekende velden');
+  if (punten.length && !uit.length) throw new Error(`andere velden: ${Object.keys(punten[0].properties || {}).slice(0, 8).join(', ') || 'geen'}`);
   return uit;
 }
 async function haalVici(p, straal) {
@@ -268,26 +268,36 @@ export function osmDatum(s) {
   if ((m = /^(\d{4})(-\d\d){0,2}$/.exec(s))) return m[1];
   return s;
 }
-async function haalDatums(plekken) {
+// Bij ruïnes en opgravingen hoort een einddatum er juist bij; bij deze soorten is de plek meestal verdwenen.
+const KANWEG = new Set(['kerk', 'molen', 'historisch', 'kunst', 'pub']);
+export async function haalDatums(plekken) {
   const ids = [...new Set(plekken.map(p => p.qid).filter(Boolean))].slice(0, 200);
   if (!ids.length) return;
-  const q = `SELECT ?i ?t ?p WHERE{VALUES ?i{${ids.map(i => 'wd:' + i).join(' ')}} ?i p:P571/psv:P571 ?n. ?n wikibase:timeValue ?t; wikibase:timePrecision ?p.}`;
+  // Eén eigenschap per deel van de UNION met de waarden erin: anders doorzoekt Wikidata eerst alle datums en loopt vast.
+  const lijst = `VALUES ?i{${ids.map(i => 'wd:' + i).join(' ')}}`;
+  const deelvraag = (e, naam) => `{${lijst} ?i p:${e}/psv:${e} ?n. ?n wikibase:timeValue ?t; wikibase:timePrecision ?p. BIND("${naam}" AS ?s)}`;
+  const q = `SELECT ?i ?t ?p ?s WHERE{${deelvraag('P571', 'van')} UNION ${deelvraag('P576', 'tot')}}`;
   const d = await json(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(q)}`, {}, 12000);
-  const per = {};
-  for (const b of d.results.bindings) per[b.i.value.split('/').pop()] ||= jaartal(b.t.value, +b.p.value);
-  for (const p of plekken) if (per[p.qid]) p.sinds = { tekst: per[p.qid], bron: 'Wikidata' };
+  const per = { van: {}, tot: {} };
+  for (const b of d.results.bindings) per[b.s.value][b.i.value.split('/').pop()] ||= jaartal(b.t.value, +b.p.value);
+  for (const p of plekken) {
+    if (per.van[p.qid]) p.sinds = { tekst: per.van[p.qid], bron: 'Wikidata' };
+    if (per.tot[p.qid] && KANWEG.has(p.soort)) p.tot = per.tot[p.qid];
+  }
 }
 
 export async function zoekPlekken(p, straal, soorten, handig = false) {
   const namen = ['OpenStreetMap', 'Wikipedia (Engels)', 'Wikipedia (Nederlands)', 'Vici.org'];
   const r = await Promise.allSettled([haalOverpass(p, straal, soorten, handig), haalWikipedia('en', p, straal), haalWikipedia('nl', p, straal), soorten.includes('archeo') ? haalVici(p, straal) : []]);
   const mis = namen.filter((_, i) => r[i].status === 'rejected');
+  const reden = r[3].status === 'rejected' ? String(r[3].reason?.message || r[3].reason).slice(0, 160) : '';
   if (namen.slice(0, 3).every(n => mis.includes(n)) && !r[3].value?.length) throw new Error('geen bron bereikbaar');
   const [osm, en, nl, vici] = r.map(x => x.value || []);
   const plekken = voegViciToe(voegSamen(osm.plekken || [], [...en, ...nl], soorten), vici);
   for (const q of plekken) { const s = osmDatum(q.tags.start_date); if (s) q.sinds = { tekst: s, bron: 'OpenStreetMap' }; }
+  for (const q of plekken) { const m = KANWEG.has(q.soort) && /\(\d{4}\s?[-–]\s?(\d{4})\)$/.exec(q.naam); if (m) q.tot = m[1]; }
   try { await haalDatums(plekken); } catch { mis.push('Wikidata'); }
-  return { plekken, handig: osm.handig || [], mis };
+  return { plekken, handig: osm.handig || [], mis, reden };
 }
 
 // Afstand telt voor 40 punten; de rest is hoeveel er over de plek te vertellen is.
@@ -298,6 +308,7 @@ export function rangschik(plekken, hier, straal) {
     if (Object.keys(p.wiki).length) s += 30; else if (p.vici) s += 20; else if (p.qid) s += 8;
     if (p.sinds) s += 8;
     if (t.heritage || t['listed_status'] || t['HE_ref']) s += 8;
+    if (p.tot) s -= 35;
     if (p.foto) s += 5;
     if (p.echteNaam) s += 8;
     return { ...p, d, score: s };
