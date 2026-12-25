@@ -25,6 +25,9 @@ export const HANDIG = {
   bus:      { naam: 'Bushalte', teken: 'B' },
   parkeren: { naam: 'Parkeerplaats', teken: 'P' },
   bank:     { naam: 'Bankje', teken: 'Z' },
+  picknick: { naam: 'Picknickplek', teken: 'T' },
+  schuil:   { naam: 'Schuilplek', teken: 'S' },
+  bord:     { naam: 'Informatiebord', teken: 'i' },
 };
 const HISTORISCH = /^(building|house|bridge|railway_station|market_cross|market|monument|city_walls|industrial|yes)$/;
 
@@ -61,8 +64,10 @@ export function overpassVraag(p, straal, soorten, handig) {
   const rond = (r, f) => `nwr(around:${r},${p.lat.toFixed(5)},${p.lon.toFixed(5)})${f};`;
   const filters = [...new Set(soorten.flatMap(s => FILTERS[s]))];
   let v = `[out:json][timeout:25];(${filters.map(f => rond(straal, f)).join('')});out center tags 1500;`;
-  if (handig) v += `(${['[amenity~"^(toilets|drinking_water|parking)$"]', '[drinking_water=yes]', '[highway=bus_stop]'].map(f => rond(Math.min(straal, 2000), f)).join('')});out center tags 1000;`
-    + `${rond(Math.min(straal, 1000), '[amenity=bench]')}out center tags 1000;`;
+  if (handig) v += `(${['[amenity~"^(toilets|drinking_water|parking)$"]', '[drinking_water=yes]', '[highway=bus_stop]', '[tourism=picnic_site]', '[amenity=shelter][shelter_type!=public_transport]', '[information=board]'].map(f => rond(Math.min(straal, 2000), f)).join('')});out center tags 1000;`
+    + `(${['[amenity=bench]', '[leisure=picnic_table]'].map(f => rond(Math.min(straal, 1000), f)).join('')});out center tags 1000;`;
+  // Apart, want in steden liggen er honderden: zo verdringen ze de andere plekken niet.
+  if (soorten.includes('oorlog')) v += `${rond(straal, '[memorial=stolperstein]')}out center tags 500;`;
   return v;
 }
 
@@ -72,7 +77,7 @@ export function soortenVanTags(t) {
   const als = (ok, ...s) => { if (ok) uit.push(...s); };
   als(t.amenity === 'pub', 'pub');
   als([t.man_made, t.building, h].some(v => /^(windmill|watermill|mill)$/.test(v || '')), 'molen');
-  als(t.memorial === 'war_memorial' || t.military === 'bunker' || /^(bunker|battlefield|cannon|tank|aircraft|pillbox)$/.test(h), 'oorlog');
+  als(t.memorial === 'war_memorial' || t.memorial === 'stolperstein' || t.military === 'bunker' || /^(bunker|battlefield|cannon|tank|aircraft|pillbox)$/.test(h), 'oorlog');
   als(t.amenity === 'place_of_worship' || /^(church|chapel|monastery|abbey)$/.test(h), 'kerk');
   als(/^(museum|gallery|artwork)$/.test(t.tourism || ''), 'kunst');
   als(/^(archaeological_site|tomb|tumulus|megalith|standing_stone)$/.test(h), 'archeo');
@@ -97,6 +102,9 @@ export function handigVanTags(t) {
   if (t.highway === 'bus_stop') return 'bus';
   if (t.amenity === 'parking') return 'parkeren';
   if (t.amenity === 'bench') return 'bank';
+  if (t.tourism === 'picnic_site' || t.leisure === 'picnic_table') return 'picknick';
+  if (t.amenity === 'shelter' && t.shelter_type !== 'public_transport') return 'schuil';
+  if (t.information === 'board' && !/^(public_transport|sport)$/.test(t.board_type || '')) return 'bord';
   return null;
 }
 
@@ -104,6 +112,7 @@ function naamloos(t, soort) {
   if (t.tourism === 'viewpoint') return 'Uitzichtpunt';
   if (t.military === 'bunker' || /bunker|pillbox/.test(t.historic || '')) return 'Bunker';
   if (t.memorial === 'war_memorial') return 'Oorlogsmonument';
+  if (t.memorial === 'stolperstein') return 'Stolperstein';
   if (t.leisure === 'bird_hide') return 'Vogelkijkhut';
   if (t.man_made === 'lighthouse') return 'Vuurtoren';
   if (t.tourism === 'artwork') return 'Kunstwerk';
@@ -113,8 +122,25 @@ function naamloos(t, soort) {
   return null; // andere naamloze plekken zeggen te weinig
 }
 
+// Stenen bij hetzelfde adres worden één plek met alle namen.
+export function bundelStolpersteine(plekken) {
+  const uit = [], groepen = [];
+  for (const p of plekken) {
+    if (p.tags.memorial !== 'stolperstein') { uit.push(p); continue; }
+    const naam = (p.tags['memorial:name'] || p.tags['subject'] || p.osmNaam || '').replace(/^stolpersteine?\b[\s:-]*(voor|für|for)?\s*/i, '').trim();
+    let g = groepen.find(q => afstand(q, p) < 15);
+    if (!g) { g = { ...p, namen: [], aantal: 0, echteNaam: false }; groepen.push(g); uit.push(g); }
+    g.aantal++; if (naam && !g.namen.includes(naam)) g.namen.push(naam);
+  }
+  for (const g of groepen) {
+    g.naam = g.aantal > 1 ? `${g.aantal} Stolpersteine` : g.namen[0] ? `Stolperstein ${g.namen[0]}` : 'Stolperstein';
+    if (g.aantal > 1) { g.tags = { memorial: 'stolperstein' }; g.qid = null; g.wiki = {}; }
+  }
+  return uit;
+}
+
 export function osmNaarPlekken(data, soorten) {
-  return (data.elements || []).flatMap(e => {
+  return bundelStolpersteine((data.elements || []).flatMap(e => {
     const t = e.tags || {}, c = e.center || e, soort = soortenVanTags(t).find(s => soorten.includes(s));
     const naam = t['name:nl'] || t.name || naamloos(t, soort);
     if (!soort || !naam || c.lat == null) return [];
@@ -122,7 +148,7 @@ export function osmNaarPlekken(data, soorten) {
     return [{ id: `${e.type}/${e.id}`, naam, osmNaam: t.name, soort, lat: c.lat, lon: c.lon, gebied: e.type !== 'node' && ['natuur', 'dieren', 'kust', 'tuin'].includes(soort),
       echteNaam: !!(t.name || t['name:nl']), tags: t, qid: /^Q\d+$/.test(t.wikidata || '') ? t.wikidata : null,
       wiki: w ? { [w[1]]: w[2].replace(/_/g, ' ') } : {}, osm: `https://www.openstreetmap.org/${e.type}/${e.id}` }];
-  });
+  }));
 }
 
 export function osmNaarHandig(data) {
@@ -135,17 +161,49 @@ export function osmNaarHandig(data) {
   });
 }
 
-const haalOverpass = async (p, straal, soorten, handig) => {
+const vraagOverpass = async vraag => {
   let fout;
   for (const u of OVERPASS) {
     try {
-      const d = await json(u, { method: 'POST', body: new URLSearchParams({ data: overpassVraag(p, straal, soorten, handig) }) });
+      const d = await json(u, { method: 'POST', body: new URLSearchParams({ data: vraag }) });
       if (/error|timed out/i.test(d.remark || '')) throw new Error(d.remark);
-      return { plekken: osmNaarPlekken(d, soorten), handig: handig ? osmNaarHandig(d) : [] };
+      return d;
     } catch (e) { fout = e; }
   }
   throw fout;
 };
+
+const haalOverpass = async (p, straal, soorten, handig) => {
+  const d = await vraagOverpass(overpassVraag(p, straal, soorten, handig));
+  return { plekken: osmNaarPlekken(d, soorten), handig: handig ? osmNaarHandig(d) : [] };
+};
+
+// Gemarkeerde wandelroutes en knooppunten. Alleen het stuk binnen het kaartvak: sommige routes zijn honderden kilometers lang.
+export function routeVraag(p, straal) {
+  const dy = straal / 111320, dx = dy / Math.max(.05, Math.cos(p.lat * Math.PI / 180)), rond = `(around:${straal},${p.lat.toFixed(5)},${p.lon.toFixed(5)})`;
+  const vak = [p.lat - dy, p.lon - dx, p.lat + dy, p.lon + dx].map(x => x.toFixed(5)).join(','), soort = '[route~"^(hiking|foot|walking)$"]';
+  return `[out:json][timeout:25];rel${rond}${soort}[name]["network:type"!="node_network"];out 40 geom(${vak});rel${rond}${soort}["network:type"="node_network"];out 200 geom(${vak});node${rond}[rwn_ref];out 300;`;
+}
+export function osmNaarRoutes(data, p) {
+  const routes = [], netwerk = [], knopen = [];
+  for (const e of data.elements || []) {
+    const t = e.tags || {};
+    if (e.type === 'node') { if (t.rwn_ref) knopen.push({ nr: t.rwn_ref, lat: e.lat, lon: e.lon }); continue; }
+    const lijnen = [];
+    for (const m of e.members || []) {
+      let stuk = [];
+      for (const g of [...(m.type === 'way' && m.geometry || []), null]) { // null: punt buiten het kaartvak
+        if (g) stuk.push([g.lat, g.lon]); else { if (stuk.length > 1) lijnen.push(stuk); stuk = []; }
+      }
+    }
+    if (!lijnen.length) continue;
+    if (t['network:type'] === 'node_network') { netwerk.push(...lijnen); continue; }
+    const d = Math.min(...lijnen.map(l => Math.min(...l.map(([lat, lon]) => afstand(p, { lat, lon })))));
+    routes.push({ id: e.id, naam: t['name:nl'] || t.name, tags: t, lijnen, d });
+  }
+  return { routes: routes.sort((a, b) => a.d - b.d), netwerk, knopen };
+}
+export const haalRoutes = async (p, straal) => osmNaarRoutes(await vraagOverpass(routeVraag(p, straal)), p);
 
 // Wikipedia-artikelen zonder OSM-plek indelen op titel en korte omschrijving. De eerste treffer telt.
 const WOORDEN = [

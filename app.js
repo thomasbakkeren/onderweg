@@ -1,5 +1,5 @@
-import { SOORTEN, STANDAARD, HANDIG, afstand, zoekPlekken, rangschik, haalTekst } from './bronnen.js?v=5';
-import { AIS, maakVraag, verklein, deel } from './foto.js?v=5';
+import { SOORTEN, STANDAARD, HANDIG, afstand, zoekPlekken, haalRoutes, rangschik, haalTekst } from './bronnen.js?v=6';
+import { AIS, maakVraag, verklein, deel } from './foto.js?v=6';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const meter = d => d < 950 ? `${Math.max(10, Math.round(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.0', '').replace('.', ',')} km`;
@@ -7,13 +7,13 @@ const STRALEN = [250, 500, 1000, 2000, 5000];
 const lees = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } };
 const schrijf = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* privémodus */ } };
 
-let profiel = { soorten: STANDAARD, handig: false, straal: 1000, uitleg: 'kort', taal: 'nl', ai: 'anders', ...lees('profiel', {}) };
+let profiel = { soorten: STANDAARD, handig: false, routes: false, straal: 1000, uitleg: 'kort', taal: 'nl', ai: 'anders', ...lees('profiel', {}) };
 let hier = null, midden = null, laatste = 0, plekken = [], handig = [], getoond = [], alles = false, volgt = false, wacht = null, beurt = 0, dbeurt = 0;
 
 const start = lees('plek', { lat: 52.95, lon: 0.95, z: 11 }); // eerste keer: de kust van Norfolk
 const kaart = L.map('kaart', { zoomControl: false }).setView([start.lat, start.lon], start.z || 14);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(kaart);
-const handigLaag = L.layerGroup().addTo(kaart), pins = L.layerGroup().addTo(kaart);
+const routeLaag = L.layerGroup().addTo(kaart), knoopLaag = L.layerGroup(), handigLaag = L.layerGroup().addTo(kaart), pins = L.layerGroup().addTo(kaart);
 const handigPins = new Map();
 let ik = null, cirkel = null;
 kaart.on('dragend', () => { $('hierzoeken').hidden = false; });
@@ -39,7 +39,7 @@ function tekenHandig() {
   handigLaag.clearLayers(); handigPins.clear();
   for (const h of handig) {
     const s = HANDIG[h.soort], t = h.tags;
-    const info = [t.opening_hours && `Open: ${t.opening_hours}`, t.fee === 'yes' && 'Betaald', t.fee === 'no' && 'Gratis', t.wheelchair === 'yes' && 'Rolstoeltoegankelijk'].filter(Boolean);
+    const info = [h.soort === 'bord' && t.description, t.opening_hours && `Open: ${t.opening_hours}`, t.fee === 'yes' && 'Betaald', t.fee === 'no' && 'Gratis', t.wheelchair === 'yes' && 'Rolstoeltoegankelijk'].filter(Boolean);
     handigPins.set(h.id, L.marker([h.lat, h.lon], { title: s.naam, alt: s.naam, zIndexOffset: -1000, icon: L.divIcon({ className: '', iconSize: [28, 28], html: `<div class="hpin">${s.teken}</div>` }) })
       .bindPopup(`<strong>${s.naam}</strong>${h.naam ? `<br>${esc(h.naam)}` : ''}${info.map(i => `<br>${esc(i)}`).join('')}<br><a href="https://www.google.com/maps/dir/?api=1&amp;travelmode=walking&amp;destination=${h.lat},${h.lon}" target="_blank" rel="noopener">Loop erheen</a>`));
   }
@@ -50,6 +50,41 @@ function zoomHandig() {
   for (const h of handig) { const m = handigPins.get(h.id); if (dicht || altijd(h) || m?.isPopupOpen()) handigLaag.addLayer(m); else handigLaag.removeLayer(m); }
 }
 kaart.on('zoomend', zoomHandig);
+
+// Wandelroutes: gekleurde lijnen, plus het knooppuntennetwerk als dunne stippellijn.
+const ROUTEKLEUR = ['#c2185b', '#6a1b9a', '#d84315', '#00695c', '#283593', '#827717'];
+let routes = [], routeLijnen = new Map(), gekozen = null;
+const zoomKnopen = () => { if (kaart.getZoom() >= 14) knoopLaag.addTo(kaart); else knoopLaag.remove(); };
+kaart.on('zoomend', zoomKnopen);
+const stijl = (i, aan) => ({ color: ROUTEKLEUR[i % ROUTEKLEUR.length], weight: aan ? 7 : 3.5, opacity: aan ? 1 : gekozen == null ? .75 : .35 });
+function wisRoutes() { routes = []; gekozen = null; routeLijnen.clear(); routeLaag.clearLayers(); knoopLaag.clearLayers(); $('routes').hidden = true; }
+function kiesRoute(i, naarKaart) {
+  gekozen = i;
+  routeLijnen.forEach((l, j) => l.setStyle(stijl(j, j === i)));
+  const l = routeLijnen.get(i); l.bringToFront();
+  if (naarKaart) { kaart.fitBounds(l.getBounds(), { padding: [16, 16], animate: false }); l.openPopup(); }
+}
+async function laadRoutes(p, nr) {
+  if (!profiel.routes) { wisRoutes(); return; }
+  if (!routes.length) { $('routes').hidden = false; $('routekop').textContent = 'Wandelroutes zoeken…'; $('routelijst').innerHTML = ''; }
+  let r;
+  try { r = await haalRoutes(p, profiel.straal); } catch { if (nr === beurt) { wisRoutes(); $('routes').hidden = false; $('routekop').textContent = 'Wandelroutes zijn nu niet bereikbaar'; $('routelijst').innerHTML = ''; } return; }
+  if (nr !== beurt) return;
+  const vorige = routes[gekozen]?.id; wisRoutes(); routes = r.routes; $('routes').hidden = false;
+  if (r.netwerk.length) L.polyline(r.netwerk, { color: '#1b5e20', weight: 2.5, opacity: .7, dashArray: '5 6', interactive: false }).addTo(routeLaag);
+  routes.forEach((x, i) => {
+    const t = x.tags, km = /^\d+([.,]\d+)?/.exec(t.distance || '')?.[0], site = http(t.website || t.url);
+    const info = [km && `${km.replace('.', ',')} km${t.roundtrip === 'yes' ? ', rondwandeling' : ''}`, t.from && t.to && `Van ${t.from} naar ${t.to}`, t.symbol && `Markering: ${t.symbol}`].filter(Boolean);
+    x.kort = [km && `${km.replace('.', ',')} km`, `op ${meter(x.d)}`].filter(Boolean).join(' · ');
+    routeLijnen.set(i, L.polyline(x.lijnen, stijl(i, false)).bindPopup(`<strong>${esc(x.naam)}</strong>${info.map(y => `<br>${esc(y)}`).join('')}<br><a href="https://hiking.waymarkedtrails.org/#route?id=${Number(x.id)}" target="_blank" rel="noopener">Hele route bekijken</a>${site ? `<br><a href="${esc(site)}" target="_blank" rel="noopener">Website</a>` : ''}`).on('click', () => kiesRoute(i, false)).addTo(routeLaag));
+  });
+  for (const k of r.knopen) L.marker([k.lat, k.lon], { interactive: false, keyboard: false, zIndexOffset: -2000, icon: L.divIcon({ className: '', iconSize: [26, 26], html: `<div class="knoop">${esc(k.nr)}</div>` }) }).addTo(knoopLaag);
+  zoomKnopen();
+  $('routekop').textContent = routes.length ? `${routes.length} ${routes.length === 1 ? 'wandelroute' : 'wandelroutes'} in de buurt` : r.knopen.length ? 'Alleen knooppunten in de buurt' : 'Geen gemarkeerde wandelroutes in de buurt';
+  $('routelijst').innerHTML = routes.map((x, i) => `<li><button type="button" data-i="${i}"><span class="streep" style="--k:${ROUTEKLEUR[i % ROUTEKLEUR.length]}"></span><span><strong>${esc(x.naam)}</strong><small>${esc(x.kort)}</small></span></button></li>`).join('');
+  const w = routes.findIndex(x => x.id === vorige); if (w >= 0) kiesRoute(w, false);
+}
+$('routelijst').onclick = e => { const b = e.target.closest('button'); if (b) { kiesRoute(+b.dataset.i, true); $('kaartvak').scrollIntoView(); } };
 function tekenDichtbij(van) {
   const rij = Object.keys(HANDIG).flatMap(s => { const l = handig.filter(h => h.soort === s).map(h => ({ h, d: afstand(van, h) })).sort((a, b) => a.d - b.d); return l.length ? [l[0]] : []; });
   $('handig').hidden = !rij.length;
@@ -65,7 +100,7 @@ const ver = p => p.gebied && p.d > 400 ? 'vlakbij' : meter(p.d);
 
 async function zoek(p, pasKaart) {
   const nr = ++beurt; midden = p; laatste = Date.now();
-  $('hierzoeken').hidden = true; $('status').textContent = 'Plekken zoeken…';
+  $('hierzoeken').hidden = true; $('status').textContent = 'Plekken zoeken…'; if (pasKaart) wisRoutes();
   cirkel?.remove(); cirkel = L.circle([p.lat, p.lon], { radius: profiel.straal, color: '#0f4c5c', weight: 2, fillOpacity: .05, interactive: false }).addTo(kaart);
   if (pasKaart) kaart.fitBounds(cirkel.getBounds(), { padding: [8, 8] });
   schrijf('plek', { lat: p.lat, lon: p.lon, z: 14 });
@@ -79,7 +114,9 @@ async function zoek(p, pasKaart) {
     if (nr !== beurt) return;
     plekken = []; handig = []; tekenHandig(); teken(); $('kop').textContent = 'Zoeken lukte niet';
     $('status').textContent = 'De bronnen zijn niet bereikbaar. Controleer je verbinding en probeer het opnieuw.'; $('hierzoeken').hidden = false;
+    return;
   }
+  laadRoutes(p, nr); // pas na de aanraders, zodat die niet hoeven te wachten
 }
 
 function opPlek(pos) {
@@ -111,7 +148,7 @@ const http = u => { try { const x = new URL(u); return /^https?:$/.test(x.protoc
 const TALEN = { en: 'Engels', nl: 'Nederlands', fr: 'Frans', de: 'Duits' };
 async function open(p) {
   const nr = ++dbeurt, t = p.tags;
-  const feiten = [['Afstand', ver(p)], p.sinds && ['Uit', `${p.sinds.tekst} (volgens ${p.sinds.bron})`], p.tot && ['Bestond tot', `${p.tot} (mogelijk is er niets meer te zien)`], t.architect && ['Architect', t.architect], t.fee === 'yes' && ['Toegang', 'Betaald'], t.opening_hours && ['Open', `${t.opening_hours} (kan verouderd zijn)`], t.description && ['Over', t.description], t.inscription && ['Opschrift', t.inscription]].filter(Boolean);
+  const feiten = [['Afstand', ver(p)], p.sinds && ['Uit', `${p.sinds.tekst} (volgens ${p.sinds.bron})`], p.tot && ['Bestond tot', `${p.tot} (mogelijk is er niets meer te zien)`], p.namen?.length && ['Voor', p.namen.join(', ')], t.architect && ['Architect', t.architect], t.fee === 'yes' && ['Toegang', 'Betaald'], t.opening_hours && ['Open', `${t.opening_hours} (kan verouderd zijn)`], t.description && ['Over', t.description], t.inscription && ['Opschrift', t.inscription]].filter(Boolean);
   const site = http(t.website || t['contact:website']);
   const links = [site && [site, 'Website'], p.osm && [p.osm, 'OpenStreetMap'], p.vici && [p.vici.url, 'Bekijk op Vici.org'], p.qid && [`https://www.wikidata.org/wiki/${p.qid}`, 'Wikidata'], [`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${p.lat},${p.lon}`, 'Loop erheen']].filter(Boolean);
   const heeft = Object.keys(p.wiki).length;
@@ -139,14 +176,14 @@ $('ais').onchange = e => { $('applehulp').hidden = e.target.value !== 'apple'; }
 const form = $('profiel').querySelector('form');
 $('profielknop').onclick = () => {
   form.querySelectorAll('[name=soort]').forEach(i => { i.checked = profiel.soorten.includes(i.value); });
-  form.elements.handig.checked = profiel.handig;
+  form.elements.handig.checked = profiel.handig; form.elements.routes.checked = profiel.routes;
   for (const n of ['straal', 'uitleg', 'taal', 'ai']) form.elements[n].value = String(profiel[n]);
   $('applehulp').hidden = profiel.ai !== 'apple'; $('pfout').textContent = ''; $('profiel').showModal();
 };
 form.onsubmit = e => {
   const f = new FormData(form), soorten = f.getAll('soort');
   if (!soorten.length) { e.preventDefault(); $('pfout').textContent = 'Kies minstens één onderwerp.'; return; }
-  profiel = { soorten, handig: f.has('handig'), straal: +f.get('straal'), uitleg: f.get('uitleg'), taal: f.get('taal'), ai: f.get('ai') };
+  profiel = { soorten, handig: f.has('handig'), routes: f.has('routes'), straal: +f.get('straal'), uitleg: f.get('uitleg'), taal: f.get('taal'), ai: f.get('ai') };
   schrijf('profiel', profiel); alles = false;
   if (midden) zoek(volgt && hier ? hier : midden, true);
 };
