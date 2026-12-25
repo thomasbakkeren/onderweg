@@ -1,1 +1,1 @@
-{"name":"Onderweg","short_name":"Onderweg","lang":"nl","start_url":"./","display":"standalone","background_color":"#0f4c5c","theme_color":"#0f4c5c","icons":[{"src":"icoon-180.png","sizes":"180x180","type":"image/png"},{"src":"icoon-512.png","sizes":"512x512","type":"image/png"}]}
+{"name":"Onderweg","short_name":"Onderweg","lang":"nl","start_url":"./","display":"standalone","background_color":"#0f4c5c","theme_color":"#0f4c5c","icons":[{"src":"icoon-glas-180.png","sizes":"180x180","type":"image/png"},{"src":"icoon-glas-512.png","sizes":"512x512","type":"image/png"}]}
