@@ -1,5 +1,6 @@
-import { SOORTEN, STANDAARD, HANDIG, afstand, zoekPlekken, haalRoutes, rangschik, haalTekst } from './bronnen.js?v=6';
-import { AIS, maakVraag, verklein, deel } from './foto.js?v=6';
+import { SOORTEN, STANDAARD, HANDIG, afstand, zoekPlekken, haalRoutes, rangschik, haalTekst } from './bronnen.js?v=7';
+import { AIS, maakVraag, verklein, deel } from './foto.js?v=7';
+import { JAREN, inNederland, oudeKaart } from './vroeger.js?v=7';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const meter = d => d < 950 ? `${Math.max(10, Math.round(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.0', '').replace('.', ',')} km`;
@@ -233,4 +234,28 @@ $('fvraag').onclick = async () => {
   const nr = fbeurt, r = await deel(foto, vraag); if (nr !== fbeurt) return;
   const plak = r.gekopieerd ? ' De vraag staat ook op je klembord: staat hij niet bij de foto, plak hem dan.' : '';
   $('ftip').textContent = r.gedeeld ? `Het antwoord verschijnt in je AI-app.${plak}` : r.reden === 'gestopt' ? `Niet gedeeld. ${(AIS[profiel.ai] || AIS.anders).tip}${plak}` : `Delen lukt in deze browser niet.${r.gekopieerd ? ' De vraag is gekopieerd: open je AI-app, voeg de foto toe en plak de vraag.' : ''}`;
+};
+
+// Vroeger: een historische kaart over de huidige, met schuiven voor het jaar en de doorzichtigheid.
+kaart.createPane('vroeger').style.zIndex = 250;
+let oud = null;
+const vroegerKan = () => { const c = kaart.getCenter().wrap(), kan = inNederland(c.lat, c.lng); $('vroeger').hidden = !kan || !!oud; };
+kaart.on('moveend', vroegerKan); vroegerKan();
+$('jaar').max = JAREN.length - 1;
+const toonJaar = () => { const j = JAREN[$('jaar').value]; $('jaartal').textContent = j; $('jaar').setAttribute('aria-valuetext', j); };
+function laadJaar() {
+  toonJaar();
+  const vorige = oud, laag = oudeKaart(L, JAREN[$('jaar').value], 'vroeger'); let raak = 0;
+  oud = laag; $('oudstatus').textContent = 'Kaart laden…';
+  laag.on('stuk', e => { raak += e.raak; });
+  laag.on('loading', () => { raak = 0; });
+  laag.on('load', () => { if (vorige) vorige.remove(); if (oud === laag) $('oudstatus').textContent = raak ? '' : 'Voor deze plek en dit jaar is geen kaart geladen.'; });
+  laag.addTo(kaart);
+}
+$('vroeger').onclick = () => { $('kaartvak').classList.add('oud'); $('vroegerbalk').hidden = false; kaart.invalidateSize(); if (kaart.getZoom() < 13) kaart.setZoom(13, { animate: false }); laadJaar(); vroegerKan(); };
+$('jaar').oninput = toonJaar; $('jaar').onchange = laadJaar;
+$('dekking').oninput = () => { kaart.getPane('vroeger').style.opacity = $('dekking').value / 100; };
+$('oudsluit').onclick = () => {
+  kaart.eachLayer(l => { if (l.options.pane === 'vroeger') l.remove(); });
+  oud = null; $('vroegerbalk').hidden = true; $('kaartvak').classList.remove('oud'); kaart.invalidateSize(); vroegerKan();
 };

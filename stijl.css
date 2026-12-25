@@ -6,7 +6,7 @@ header{display:flex;justify-content:space-between;align-items:center;background:
 h1{font-size:24px;margin:0;letter-spacing:-.02em}header button{background:none;border:1.5px solid #ffffff99;color:#fff;border-radius:22px;padding:0 16px}
 main{flex:1;min-height:0;display:flex;flex-direction:column}#kaartvak{position:relative;height:44%;isolation:isolate}#kaart{height:100%;background:#a9d3de}
 #kaartvak>button{position:absolute;z-index:1000;border:0;border-radius:22px;padding:0 18px;font-weight:600;box-shadow:0 2px 8px #0005}
-#hierzoeken{top:12px;left:50%;transform:translateX(-50%);background:#fff;color:#13242a}#locatie{bottom:26px;right:12px;background:var(--zee);color:#fff}
+#hierzoeken{top:12px;left:12px;background:#fff;color:#13242a}#locatie{bottom:26px;right:12px;background:var(--zee);color:#fff}
 #fotoknop{position:absolute;z-index:1000;left:12px;bottom:26px}#fotoknop span{background:var(--rood);color:light-dark(#fff,#13242a);border:0;padding:0 18px;font-weight:600;box-shadow:0 2px 8px #0005}
 #lijstvak{flex:1;overflow-y:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}h2{font-size:22px;line-height:1.2;margin:0 0 4px}#status{margin:0 0 8px;color:var(--zacht)}
 ol{list-style:none;margin:0;padding:0}li button{width:100%;display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;text-align:left;background:none;border:0;border-bottom:1px solid var(--lijn);color:inherit;padding:12px 0}
@@ -30,3 +30,8 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weig
 .knoop{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#fff;color:#1b5e20;border:2px solid #1b5e20;font:700 11px/1 system-ui,sans-serif}.streep{width:36px;height:6px;border-radius:3px;background:var(--k)}#routelijst button{grid-template-columns:36px 1fr}
 #handigrij{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:2px 16px 6px;scrollbar-width:none}#handigrij button{flex:none}
 summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px;height:8px;margin-left:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}details[open]>summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+#kaartvak>#vroeger{top:12px;right:12px;background:#fff;color:#13242a}
+#vroegerbalk{position:absolute;z-index:1000;top:8px;left:8px;right:8px;max-width:520px;margin:auto;display:grid;grid-template-columns:52px 1fr 44px;gap:0 10px;align-items:center;background:var(--bg);color:var(--ink);border-radius:14px;padding:4px 6px 4px 14px;box-shadow:0 2px 10px #0006}
+#jaartal{font-size:20px;font-weight:700}#vroegerbalk input{width:100%;height:44px;margin:0;accent-color:#c22f1b}#vroegerbalk span{font-size:14px}#oudsluit{border:0;background:none;color:inherit;font-size:26px;line-height:1;width:44px}#oudstatus{grid-column:1/-1;margin:0;font-size:14px;color:var(--zacht)}#oudstatus:empty{display:none}
+.oud #hierzoeken{top:118px}@media(max-width:799px){#kaartvak.oud{height:66%}}
+.oud #locatie,.oud #fotoknop{bottom:44px}
