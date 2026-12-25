@@ -4,6 +4,7 @@ Webapp voor wandelaars: toont interessante plekken in de buurt, gesorteerd op je
 
 - `index.html`, `stijl.css`, `app.js`: scherm, kaart, lijst en profiel
 - `bronnen.js`: zoekt in OpenStreetMap, Wikipedia, Wikidata en Vici.org (CC BY-SA 3.0), voegt samen en sorteert
+- `registers.js`: Historic England (OGL v3.0) en het Rijksmonumentenregister (RCE)
 - `foto.js`: foto verkleinen en met een vraag delen met de AI-app van de gebruiker
 - `vroeger.js`: historische kaarten van Nederland (Kadaster, Esri Nederland) over de huidige kaart
 - `leaflet/`: kaartbibliotheek (Leaflet 1.9.4)

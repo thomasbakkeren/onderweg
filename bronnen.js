@@ -1,4 +1,6 @@
 // Haalt plekken op uit OpenStreetMap, Wikipedia en Wikidata, voegt ze samen en geeft ze een score.
+import { REGISTERS, registerBij, nummerUitTags, haalRegister, haalOmschrijving } from './registers.js?v=9';
+
 export const SOORTEN = {
   kerk:     { naam: 'Kerken', een: 'Kerk', kleur: '#7a3b69' },
   kasteel:  { naam: 'Kastelen, landhuizen en ruïnes', een: 'Kasteel, landhuis of ruïne', kleur: '#8a4b14' },
@@ -309,6 +311,49 @@ export function voegViciToe(plekken, vici) {
   return plekken;
 }
 
+// Welk onderwerp past bij een registerregel? Een 'Church Cottage' is geen kerk.
+function soortVanMonument(m) {
+  const t = m.soortnaam;
+  if (m.r === 'rce') {
+    if (/^archeologie/i.test(t)) return 'archeo';
+    if (/^(kerk en|kapel|klooster)/i.test(t)) return 'kerk';
+    if (/molen/i.test(t)) return 'molen';
+    if (/^kasteel/i.test(t)) return 'kasteel';
+    if (/^(fort|omwalling|kazemat|bomvrij|open verdedigingswerk)/i.test(t)) return 'oorlog';
+    return /^tuin/i.test(t) ? 'tuin' : 'historisch';
+  }
+  if (m.scheduled) return /\bcastle\b/i.test(m.naam) ? 'kasteel' : /\b(church|priory|abbey|chapel|friary)\b/i.test(m.naam) ? 'kerk' : /\bwindmill\b/i.test(m.naam) ? 'molen' : 'archeo';
+  if (BIJZAAK.test(m.naam) || /\b(farmhouse|lodge|school|farm|rectory|vicarage|church (house|hall|room)|mill house|manor house|milestone|hall farm)\b/i.test(m.naam)) return 'historisch';
+  // Alleen de naam zelf telt, niet 'House 120m South of the Mill'.
+  const kop = m.naam.split(/\s+(?=c?\d+\s?(m|metres|yards)\b|(north|south|east|west|at|to|near|adjoining|attached|opposite)\b)/i)[0], s = soortenVanTekst(kop)[0];
+  return s === 'molen' && !/(mill|mill house)$/i.test(kop) ? 'historisch' : s || 'historisch';
+}
+// Wel beschermd, maar niet iets om voor om te lopen.
+const BIJZAAK = /\b(walls?|gates?|gateway|gatepiers|railings|barns?|stables?|cottages?|outbuildings?|tombs?|headstones?|monument to .* in churchyard|telephone kiosk|coach house|cartshed|granary|dovecote range)\b/i;
+const GEWOON = /woonhuis|woning|bijgebouw|onderdeel|onderdelen woning|erfscheiding|boerderij|opslag|stoep|tuin|vanwege|straatmeubilair|^industrie$|handel en kantoor|winkel|begraafplaats/i;
+
+export function voegMonumentenToe(plekken, monumenten, soorten, hier) {
+  for (const p of plekken) { const m = nummerUitTags(p.tags); if (m) p.monument = m; }
+  const nieuw = [];
+  for (const m of monumenten) {
+    const k = kern(m.naam), hoort = soortVanMonument(m);
+    const vrij = plekken.filter(q => !q.monument && q.soort === hoort);
+    const p = plekken.find(q => q.monument?.r === m.r && q.monument.nr === m.nr)
+      || vrij.find(q => { const n = kern(q.osmNaam || q.naam); return q.echteNaam && afstand(q, m) < 150 && n.length > 0 && k.length > 0 && (n.every(w => k.includes(w)) || k.every(w => n.includes(w))); })
+      || (['kerk', 'molen', 'kasteel'].includes(hoort) && !BIJZAAK.test(m.naam) && vrij.map(q => ({ q, d: afstand(q, m) })).filter(x => x.d < 40).sort((a, b) => a.d - b.d)[0]?.q);
+    if (p) { p.monument = m; if (m.jaar && !p.sinds) p.sinds = { tekst: m.jaar, bron: REGISTERS.rce }; continue; }
+    const top = /^(I|II\*)$/.test(m.rang), naam = m.naam || m.soortnaam;
+    if (!naam || !soorten.includes(hoort) || (!top && BIJZAAK.test(m.naam)) || (!m.naam && GEWOON.test(m.soortnaam))) continue;
+    if (nieuw.some(q => q.naam === naam && afstand(q, m) < 200)) continue; // onderdelen van hetzelfde complex
+    nieuw.push({ id: `${m.r}/${m.nr}`, naam, soort: hoort, lat: m.lat, lon: m.lon, echteNaam: !!m.naam, tags: {}, qid: null, wiki: {}, monument: m, ...(m.jaar ? { sinds: { tekst: m.jaar, bron: REGISTERS.rce } } : {}) });
+  }
+  // Oude binnensteden hebben er honderden: de belangrijkste altijd, van de rest de dichtstbijzijnde.
+  const top = m => /^(I|II\*)$/.test(m.monument.rang);
+  const rest = nieuw.filter(m => !top(m)).sort((a, b) => afstand(hier, a) - afstand(hier, b)).slice(0, 40);
+  return [...plekken, ...nieuw.filter(top), ...rest];
+}
+export const monumentTekst = (p, lang) => haalOmschrijving(p.monument.nr, json, lang);
+
 export function jaartal(tijd, precisie) {
   const m = /^([+-]?)0*(\d+)-/.exec(tijd); if (!m) return null;
   const j = +m[2], vc = m[1] === '-' ? ' v.Chr.' : '';
@@ -345,17 +390,18 @@ export async function haalDatums(plekken) {
 }
 
 export async function zoekPlekken(p, straal, soorten, handig = false) {
-  const namen = ['OpenStreetMap', 'Wikipedia (Engels)', 'Wikipedia (Nederlands)', 'Vici.org'];
-  const r = await Promise.allSettled([haalOverpass(p, straal, soorten, handig), haalWikipedia('en', p, straal), haalWikipedia('nl', p, straal), soorten.includes('archeo') ? haalVici(p, straal) : []]);
+  const namen = ['OpenStreetMap', 'Wikipedia (Engels)', 'Wikipedia (Nederlands)'];
+  const r = await Promise.allSettled([haalOverpass(p, straal, soorten, handig), haalWikipedia('en', p, straal), haalWikipedia('nl', p, straal), soorten.includes('archeo') ? haalVici(p, straal) : [], haalRegister(p, straal, json)]);
   const mis = namen.filter((_, i) => r[i].status === 'rejected');
-  const reden = r[3].status === 'rejected' ? String(r[3].reason?.message || r[3].reason).slice(0, 160) : '';
-  if (namen.slice(0, 3).every(n => mis.includes(n)) && !r[3].value?.length) throw new Error('geen bron bereikbaar');
-  const [osm, en, nl, vici] = r.map(x => x.value || []);
-  const plekken = voegViciToe(voegSamen(osm.plekken || [], [...en, ...nl], soorten), vici);
-  for (const q of plekken) { const s = osmDatum(q.tags.start_date); if (s) q.sinds = { tekst: s, bron: 'OpenStreetMap' }; }
+  // Extra bronnen: vallen ze uit, dan is de lijst nog steeds goed bruikbaar.
+  const extra = [[r[3], 'Vici.org'], [r[4], REGISTERS[registerBij(p)]]].filter(([x]) => x.status === 'rejected').map(([x, naam]) => `${naam} (${String(x.reason?.message || x.reason).replace(/^[\w.-]+\.\w+: /, '').slice(0, 160)})`);
+  if (mis.length === 3 && !r[3].value?.length && !r[4].value?.length) throw new Error('geen bron bereikbaar');
+  const [osm, en, nl, vici, monumenten] = r.map(x => x.value || []);
+  const plekken = voegMonumentenToe(voegViciToe(voegSamen(osm.plekken || [], [...en, ...nl], soorten), vici), monumenten, soorten, p);
+  for (const q of plekken) { const s = osmDatum(q.tags?.start_date); if (s) q.sinds = { tekst: s, bron: 'OpenStreetMap' }; }
   for (const q of plekken) { const m = KANWEG.has(q.soort) && /\(\d{4}\s?[-–]\s?(\d{4})\)$/.exec(q.naam); if (m) q.tot = m[1]; }
   try { await haalDatums(plekken); } catch { mis.push('Wikidata'); }
-  return { plekken, handig: osm.handig || [], mis, reden };
+  return { plekken, handig: osm.handig || [], mis, extra };
 }
 
 // Afstand telt voor 40 punten; de rest is hoeveel er over de plek te vertellen is.
@@ -365,8 +411,10 @@ export function rangschik(plekken, hier, straal) {
     let s = 40 * Math.max(0, 1 - d / straal);
     if (Object.keys(p.wiki).length) s += 30; else if (p.vici) s += 20; else if (p.qid) s += 8;
     if (p.sinds) s += 8;
-    if (t.heritage || t['listed_status'] || t['HE_ref']) s += 8;
+    if (p.monument || t.heritage || t.listed_status) s += /^(I|II\*)$/.test(p.monument?.rang) ? 14 : 8;
     if (p.tot) s -= 35;
+    // Beschermde woonhuizen zijn leuk om te zien, maar geen reden om ervoor om te lopen.
+    if (p.soort === 'historisch' && /^(he|rce)\//.test(p.id) && (p.monument.r === 'he' ? p.monument.rang === 'II' : /woonhuis|woning/i.test(p.monument.soortnaam))) s -= 20;
     if (p.foto) s += 5;
     if (p.echteNaam) s += 8;
     return { ...p, d, score: s };
