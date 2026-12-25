@@ -1,0 +1,120 @@
+import { SOORTEN, afstand, zoekPlekken, rangschik, haalTekst } from './bronnen.js';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const meter = d => d < 950 ? `${Math.max(10, Math.round(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.0', '').replace('.', ',')} km`;
+const STRALEN = [250, 500, 1000, 2000, 5000];
+const lees = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } };
+const schrijf = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* privémodus */ } };
+
+let profiel = { soorten: Object.keys(SOORTEN), straal: 1000, uitleg: 'kort', taal: 'nl', ...lees('profiel', {}) };
+let hier = null, midden = null, laatste = 0, plekken = [], getoond = [], alles = false, volgt = false, wacht = null, beurt = 0, dbeurt = 0;
+
+const start = lees('plek', { lat: 52.95, lon: 0.95, z: 11 }); // eerste keer: de kust van Norfolk
+const kaart = L.map('kaart', { zoomControl: false }).setView([start.lat, start.lon], start.z || 14);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(kaart);
+const pins = L.layerGroup().addTo(kaart);
+let ik = null, cirkel = null;
+kaart.on('dragend', () => { $('hierzoeken').hidden = false; });
+
+function teken() {
+  if (!midden) return;
+  const van = volgt && hier ? hier : midden;
+  getoond = rangschik(plekken, van, profiel.straal);
+  pins.clearLayers();
+  getoond.map((p, i) => [p, i]).reverse().forEach(([p, i]) => {
+    const top = i < 5;
+    L.marker([p.lat, p.lon], { title: p.naam, alt: p.naam, zIndexOffset: top ? 1000 : 0, icon: L.divIcon({ className: '', iconSize: [32, 32], html: `<div class="pin${top ? '' : ' stip'}" style="--k:${SOORTEN[p.soort].kleur}">${top ? i + 1 : ''}</div>` }) }).on('click', () => open(p)).addTo(pins);
+  });
+  const n = alles ? getoond.length : Math.min(5, getoond.length);
+  $('lijst').innerHTML = getoond.slice(0, n).map((p, i) => `<li><button type="button" data-i="${i}"><span class="pin" style="--k:${SOORTEN[p.soort].kleur}">${i + 1}</span><span><strong>${esc(p.naam)}</strong><small>${[SOORTEN[p.soort].een, p.sinds && esc(p.sinds.tekst), Object.keys(p.wiki).length && 'met verhaal'].filter(Boolean).join(' · ')}</small></span><span class="m">${ver(p)}</span></button></li>`).join('');
+  $('meer').hidden = getoond.length <= 5;
+  $('meer').textContent = alles ? 'Toon alleen de top 5' : `Toon alle ${getoond.length} plekken`;
+  $('kop').textContent = getoond.length ? 'Aanraders voor jou' : 'Niets gevonden';
+}
+// Bij grote natuurgebieden zegt de afstand tot het midden weinig.
+const ver = p => p.gebied && p.d > 400 ? 'vlakbij' : meter(p.d);
+
+async function zoek(p, pasKaart) {
+  const nr = ++beurt; midden = p; laatste = Date.now();
+  $('hierzoeken').hidden = true; $('status').textContent = 'Zoeken in OpenStreetMap en Wikipedia…';
+  cirkel?.remove(); cirkel = L.circle([p.lat, p.lon], { radius: profiel.straal, color: '#0f4c5c', weight: 2, fillOpacity: .05, interactive: false }).addTo(kaart);
+  if (pasKaart) kaart.fitBounds(cirkel.getBounds(), { padding: [8, 8] });
+  schrijf('plek', { lat: p.lat, lon: p.lon, z: 14 });
+  try {
+    const r = await zoekPlekken(p, profiel.straal, profiel.soorten);
+    if (nr !== beurt) return;
+    plekken = r.plekken; teken();
+    $('status').textContent = [plekken.length ? `${plekken.length} ${plekken.length === 1 ? 'plek' : 'plekken'} binnen ${meter(profiel.straal)}.` : `Binnen ${meter(profiel.straal)} is niets bekend dat bij je profiel past. Kies een grotere afstand of meer onderwerpen.`,
+      r.mis.length && `Niet bereikbaar: ${r.mis.join(', ')}. De lijst kan onvolledig zijn.`].filter(Boolean).join(' ');
+  } catch {
+    if (nr !== beurt) return;
+    plekken = []; teken(); $('kop').textContent = 'Zoeken lukte niet';
+    $('status').textContent = 'De bronnen zijn niet bereikbaar. Controleer je verbinding en probeer het opnieuw.'; $('hierzoeken').hidden = false;
+  }
+}
+
+function opPlek(pos) {
+  const eerste = !hier || !volgt;
+  hier = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+  if (ik) ik.setLatLng(hier); else ik = L.marker(hier, { interactive: false, zIndexOffset: 2000, icon: L.divIcon({ className: '', iconSize: [20, 20], html: '<div class="ik"></div>' }) }).addTo(kaart);
+  if (eerste) { volgt = true; return zoek(hier, true); }
+  // Onderweg opnieuw zoeken zodra je ver genoeg bent, hooguit eens per minuut.
+  if (afstand(hier, midden) > Math.max(150, profiel.straal * .4) && Date.now() - laatste > 60000) zoek(hier, false); else teken();
+}
+$('locatie').onclick = () => {
+  if (!navigator.geolocation) { $('status').textContent = 'Deze browser kan je locatie niet bepalen.'; return; }
+  $('status').textContent = 'Je locatie bepalen…'; volgt = false;
+  if (wacht != null) navigator.geolocation.clearWatch(wacht);
+  wacht = navigator.geolocation.watchPosition(p => { if (wacht != null) opPlek(p); }, e => {
+    if (volgt) return;
+    $('status').textContent = e.code === 1 ? 'De app mag je locatie niet zien. Sta dit toe in de instellingen van je telefoon, of schuif de kaart en zoek daar.' : 'Je locatie is niet gevonden. Probeer het buiten nog eens, of schuif de kaart en zoek daar.';
+    $('hierzoeken').hidden = false;
+  }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+};
+$('hierzoeken').onclick = () => {
+  if (wacht != null) navigator.geolocation.clearWatch(wacht);
+  wacht = null; volgt = false; const c = kaart.getCenter().wrap(); zoek({ lat: c.lat, lon: c.lng }, true);
+};
+$('meer').onclick = () => { alles = !alles; teken(); };
+$('lijst').onclick = e => { const b = e.target.closest('button'); if (b) open(getoond[b.dataset.i]); };
+
+const http = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
+const TALEN = { en: 'Engels', nl: 'Nederlands', fr: 'Frans', de: 'Duits' };
+async function open(p) {
+  const nr = ++dbeurt, t = p.tags;
+  const feiten = [['Afstand', ver(p)], p.sinds && ['Uit', `${p.sinds.tekst} (volgens ${p.sinds.bron})`], t.architect && ['Architect', t.architect], t.opening_hours && ['Open', `${t.opening_hours} (kan verouderd zijn)`], t.description && ['Over', t.description], t.inscription && ['Opschrift', t.inscription]].filter(Boolean);
+  const site = http(t.website || t['contact:website']);
+  const links = [site && [site, 'Website'], p.osm && [p.osm, 'OpenStreetMap'], p.qid && [`https://www.wikidata.org/wiki/${p.qid}`, 'Wikidata'], [`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${p.lat},${p.lon}`, 'Loop erheen']].filter(Boolean);
+  const heeft = Object.keys(p.wiki).length;
+  $('dinhoud').innerHTML = `<div id="dfoto"></div><p class="soort">${SOORTEN[p.soort].een}</p><h2 id="dtitel">${esc(p.naam)}</h2><dl>${feiten.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl><p id="tekst">${heeft ? 'Verhaal ophalen…' : 'Over deze plek is geen Wikipedia-artikel gevonden.'}</p><p id="taalnoot" class="klein"></p><div class="links" id="dlinks">${links.map(([u, n]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div><button class="hoofd" type="button" id="dsluit">Sluiten</button>`;
+  $('dsluit').onclick = () => $('detail').close();
+  if (!$('detail').open) $('detail').showModal();
+  $('detail').scrollTop = 0;
+  const foto = u => { if (u && !$('dfoto').firstChild) { const i = new Image(); i.alt = `Foto van ${p.naam}`; i.onerror = () => i.remove(); i.src = u; $('dfoto').append(i); } };
+  foto(p.foto);
+  if (!heeft) return;
+  let r = null, mis = false;
+  try { r = await haalTekst(p, profiel.taal, profiel.uitleg === 'lang'); } catch { mis = true; }
+  if (nr !== dbeurt) return;
+  if (!r) { $('tekst').textContent = mis ? 'Het verhaal kon niet worden opgehaald. Probeer het later nog eens.' : 'Het Wikipedia-artikel is niet gevonden.'; return; }
+  $('tekst').textContent = r.tekst || 'Dit artikel heeft geen korte inleiding.'; $('tekst').lang = r.taal; foto(r.foto);
+  $('taalnoot').textContent = `Bron: Wikipedia${r.taal !== profiel.taal ? `. Alleen gevonden in het ${TALEN[r.taal] || r.taal}` : ''}.`;
+  $('dlinks').insertAdjacentHTML('afterbegin', `<a href="${esc(r.url)}" target="_blank" rel="noopener">Lees meer op Wikipedia</a>`);
+}
+for (const d of [$('detail'), $('profiel')]) d.addEventListener('click', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) d.close(); } });
+
+$('soorten').innerHTML = Object.entries(SOORTEN).map(([k, s]) => `<label><input type="checkbox" name="soort" value="${k}"><span>${s.naam}</span></label>`).join('');
+$('stralen').innerHTML = STRALEN.map(s => `<label><input type="radio" name="straal" value="${s}"><span>${meter(s)}</span></label>`).join('');
+const form = $('profiel').querySelector('form');
+$('profielknop').onclick = () => {
+  form.querySelectorAll('[name=soort]').forEach(i => { i.checked = profiel.soorten.includes(i.value); });
+  for (const n of ['straal', 'uitleg', 'taal']) form.elements[n].value = String(profiel[n]);
+  $('pfout').textContent = ''; $('profiel').showModal();
+};
+form.onsubmit = e => {
+  const f = new FormData(form), soorten = f.getAll('soort');
+  if (!soorten.length) { e.preventDefault(); $('pfout').textContent = 'Kies minstens één onderwerp.'; return; }
+  profiel = { soorten, straal: +f.get('straal'), uitleg: f.get('uitleg'), taal: f.get('taal') };
+  schrijf('profiel', profiel); alles = false;
+  if (midden) zoek(volgt && hier ? hier : midden, true);
+};

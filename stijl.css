@@ -1,0 +1,24 @@
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1b20);--ink:light-dark(#13242a,#e9f0f1);--zacht:light-dark(#51646b,#a5b7bd);--lijn:light-dark(#d5dfe1,#29414a);--zee:#0f4c5c;--vlak:light-dark(#e6f0f1,#17303a);--rood:light-dark(#c22f1b,#ff8a73)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
+button,input{font:inherit}button{min-height:44px;cursor:pointer}:focus-visible{outline:3px solid #e8a317;outline-offset:2px}
+header{display:flex;justify-content:space-between;align-items:center;background:var(--zee);color:#fff;padding:calc(8px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left))}
+h1{font-size:24px;margin:0;letter-spacing:-.02em}header button{background:none;border:1.5px solid #ffffff99;color:#fff;border-radius:22px;padding:0 16px}
+main{flex:1;min-height:0;display:flex;flex-direction:column}#kaartvak{position:relative;height:44%;isolation:isolate}#kaart{height:100%;background:#a9d3de}
+#kaartvak>button{position:absolute;z-index:1000;border:0;border-radius:22px;padding:0 18px;font-weight:600;box-shadow:0 2px 8px #0005}
+#hierzoeken{top:12px;left:50%;transform:translateX(-50%);background:#fff;color:#13242a}#locatie{bottom:26px;right:12px;background:var(--zee);color:#fff}
+#lijstvak{flex:1;overflow-y:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}h2{font-size:22px;line-height:1.2;margin:0 0 4px}#status{margin:0 0 8px;color:var(--zacht)}
+ol{list-style:none;margin:0;padding:0}li button{width:100%;display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;text-align:left;background:none;border:0;border-bottom:1px solid var(--lijn);color:inherit;padding:12px 0}
+li strong{display:block;line-height:1.3;overflow-wrap:break-word}li small{font-size:14px;color:var(--zacht)}li .m{font-weight:600;white-space:nowrap}
+.pin{display:grid;place-items:center;border-radius:50%;background:var(--k);color:#fff;font-weight:700;width:32px;height:32px;border:2px solid #fff}
+.leaflet-marker-icon .pin{box-shadow:0 1px 4px #0007}.leaflet-marker-icon .stip{width:16px;height:16px;margin:8px}.ik{width:20px;height:20px;border-radius:50%;background:#1a6dff;border:3px solid #fff;box-shadow:0 0 0 6px #1a6dff33}
+#meer{width:100%;margin-top:14px;background:var(--vlak);border:0;border-radius:12px;color:inherit;font-weight:600}
+dialog{border:0;background:var(--bg);color:var(--ink);width:min(100%,560px);max-width:none;max-height:92dvh;margin:auto auto 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;overflow-y:auto}dialog::backdrop{background:#04151b99}
+fieldset{border:0;padding:0;margin:18px 0 0}legend{font-weight:600;padding:0;margin-bottom:8px}#soorten,.keuze{display:flex;flex-wrap:wrap;gap:8px}
+label{position:relative;cursor:pointer}label input{position:absolute;opacity:0;inset:0}label span{display:flex;align-items:center;min-height:44px;padding:0 16px;border:1.5px solid var(--lijn);border-radius:22px}
+label input:checked+span{background:var(--zee);border-color:var(--zee);color:#fff}label input:focus-visible+span{outline:3px solid #e8a317;outline-offset:2px}
+.klein{font-size:14px;color:var(--zacht)}#pfout{color:var(--rood);margin:0}.hoofd{width:100%;border:0;border-radius:12px;background:var(--zee);color:#fff;font-weight:600;min-height:50px}
+#dinhoud img{display:block;width:calc(100% + 40px);margin:-20px -20px 16px;height:220px;object-fit:cover}#dinhoud .soort{margin:0;color:var(--zacht)}dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:14px 0}dt{color:var(--zacht)}dd{margin:0;overflow-wrap:anywhere}
+#tekst{white-space:pre-line}.links{display:flex;flex-wrap:wrap;gap:4px 20px;margin:12px 0}.links a{color:light-dark(#0b6076,#7fd0e2);display:inline-flex;align-items:center;min-height:44px}
+@media(prefers-color-scheme:dark){.leaflet-tile-pane{filter:brightness(.78)}}
+@media(min-width:800px){main{flex-direction:row-reverse}#kaartvak{height:auto;flex:1}#lijstvak{flex:0 0 400px}dialog{margin:auto;border-radius:20px}}
