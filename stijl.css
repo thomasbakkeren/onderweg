@@ -44,3 +44,4 @@ summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px
 .verfijn{width:48px;border:0;border-left:1px solid var(--lijn);background:none;color:inherit;display:grid;place-items:center}.verfijn::after{content:"";width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}.verfijn[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
 @media(prefers-reduced-motion:reduce){.gkop em,.gkop em::after{transition:none}}
 #soortuitleg{margin:-4px 0 10px}.groep:has([aria-expanded=true])>.verfijn{border-left-color:transparent}
+#welkom{display:block;width:min(100%,270px);height:auto;margin:14px auto 0;border-radius:24px}

@@ -1,7 +1,7 @@
-import { SOORTEN, GROEPEN, PRAKTISCH, STANDAARD, werkSoortenBij, HANDIG, afstand, zoekPlekken, haalRoutes, rangschik, haalTekst, monumentTekst } from './bronnen.js?v=11';
-import { AIS, maakVraag, verklein, deel } from './foto.js?v=11';
-import { REGISTERS, HELAGEN, registerUrl } from './registers.js?v=11';
-import { JAREN, inNederland, oudeKaart } from './vroeger.js?v=11';
+import { SOORTEN, GROEPEN, PRAKTISCH, STANDAARD, werkSoortenBij, HANDIG, afstand, zoekPlekken, haalRoutes, rangschik, haalTekst, monumentTekst } from './bronnen.js?v=12';
+import { AIS, maakVraag, verklein, deel } from './foto.js?v=12';
+import { REGISTERS, HELAGEN, registerUrl } from './registers.js?v=12';
+import { JAREN, inNederland, oudeKaart } from './vroeger.js?v=12';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const meter = d => d < 950 ? `${Math.max(10, Math.round(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.0', '').replace('.', ',')} km`;
@@ -104,7 +104,7 @@ const ver = p => p.gebied && p.d > 400 ? 'vlakbij' : meter(p.d);
 
 async function zoek(p, pasKaart) {
   const nr = ++beurt; midden = p; laatste = Date.now();
-  $('hierzoeken').hidden = true; $('status').textContent = 'Plekken zoeken…'; if (pasKaart) wisRoutes();
+  $('welkom').hidden = true; $('hierzoeken').hidden = true; $('status').textContent = 'Plekken zoeken…'; if (pasKaart) wisRoutes();
   cirkel?.remove(); cirkel = L.circle([p.lat, p.lon], { radius: profiel.straal, color: '#0f4c5c', weight: 2, fillOpacity: .05, interactive: false }).addTo(kaart);
   if (pasKaart) kaart.fitBounds(cirkel.getBounds(), { padding: [8, 8] });
   schrijf('plek', { lat: p.lat, lon: p.lon, z: 14 });

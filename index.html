@@ -3,8 +3,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Onderweg</title>
 <meta name="theme-color" content="#0f4c5c"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Onderweg">
-<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icoon-glas-180.png"><link rel="icon" href="icoon-glas-180.png">
-<link rel="stylesheet" href="leaflet/leaflet.css"><link rel="stylesheet" href="stijl.css?v=11"></head>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icoon-stolp-180.png"><link rel="icon" href="icoon-stolp-180.png">
+<link rel="stylesheet" href="leaflet/leaflet.css"><link rel="stylesheet" href="stijl.css?v=12"></head>
 <body>
 <header><h1>Onderweg</h1><button id="profielknop" type="button">Mijn profiel</button></header>
 <main>
@@ -18,6 +18,7 @@
     <label id="fotoknop"><input id="camera" type="file" accept="image/*" capture="environment"><span>Maak een foto</span></label>
     <button id="locatie" type="button">Mijn locatie</button></section>
   <section id="lijstvak"><h2 id="kop">Wat is hier te zien?</h2><p id="status" role="status">Tik op ‘Mijn locatie’, of schuif de kaart naar een plek en zoek daar.</p>
+    <img id="welkom" src="welkom.jpg" width="720" height="720" alt="Een kerkje op een heuvel onder een glazen stolp">
     <div id="handig" hidden><h3>Handig in de buurt</h3><div id="handigrij"></div></div>
     <details id="routes" hidden><summary id="routekop"></summary><ol id="routelijst"></ol></details>
     <ol id="lijst"></ol><button id="meer" type="button" hidden></button></section>
@@ -42,5 +43,5 @@
 <dialog id="fotovak" aria-labelledby="ftitel"><img id="fbeeld" alt="Je foto"><h2 id="ftitel">Is het een van deze?</h2><p id="fstatus" role="status"></p><ol id="flijst"></ol>
   <div id="faivak"><button class="hoofd" id="fvraag" type="button"></button><p class="klein" id="ftip"></p><details><summary>Bekijk de vraag die meegaat</summary><p id="ftekst"></p></details></div>
   <button class="tweede" id="fsluit" type="button">Sluiten</button></dialog>
-<script src="leaflet/leaflet.js"></script><script type="module" src="app.js?v=11"></script>
+<script src="leaflet/leaflet.js"></script><script type="module" src="app.js?v=12"></script>
 </body></html>

@@ -1,6 +1,6 @@
 // Haalt plekken op uit OpenStreetMap, Wikipedia en Wikidata, voegt ze samen en geeft ze een score.
-import { REGISTERS, registerBij, nummerUitTags, haalRegister, haalOmschrijving, haalGezichten } from './registers.js?v=11';
-import { haalWikidata, vraagWikidata, commonsFoto, commonsPagina } from './wikidata.js?v=11';
+import { REGISTERS, registerBij, nummerUitTags, haalRegister, haalOmschrijving, haalGezichten } from './registers.js?v=12';
+import { haalWikidata, vraagWikidata, commonsFoto, commonsPagina } from './wikidata.js?v=12';
 
 export const SOORTEN = {
   kerk:     { naam: 'Kerken', een: 'Kerk', kleur: '#7a3b69' },
