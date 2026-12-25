@@ -1,4 +1,4 @@
-import { SOORTEN, afstand, zoekPlekken, rangschik, haalTekst } from './bronnen.js';
+import { SOORTEN, STANDAARD, HANDIG, afstand, zoekPlekken, rangschik, haalTekst } from './bronnen.js?v=2';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const meter = d => d < 950 ? `${Math.max(10, Math.round(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.0', '').replace('.', ',')} km`;
@@ -6,13 +6,14 @@ const STRALEN = [250, 500, 1000, 2000, 5000];
 const lees = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } };
 const schrijf = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* privémodus */ } };
 
-let profiel = { soorten: Object.keys(SOORTEN), straal: 1000, uitleg: 'kort', taal: 'nl', ...lees('profiel', {}) };
-let hier = null, midden = null, laatste = 0, plekken = [], getoond = [], alles = false, volgt = false, wacht = null, beurt = 0, dbeurt = 0;
+let profiel = { soorten: STANDAARD, handig: false, straal: 1000, uitleg: 'kort', taal: 'nl', ...lees('profiel', {}) };
+let hier = null, midden = null, laatste = 0, plekken = [], handig = [], getoond = [], alles = false, volgt = false, wacht = null, beurt = 0, dbeurt = 0;
 
 const start = lees('plek', { lat: 52.95, lon: 0.95, z: 11 }); // eerste keer: de kust van Norfolk
 const kaart = L.map('kaart', { zoomControl: false }).setView([start.lat, start.lon], start.z || 14);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(kaart);
-const pins = L.layerGroup().addTo(kaart);
+const handigLaag = L.layerGroup().addTo(kaart), pins = L.layerGroup().addTo(kaart);
+const handigPins = new Map();
 let ik = null, cirkel = null;
 kaart.on('dragend', () => { $('hierzoeken').hidden = false; });
 
@@ -20,7 +21,7 @@ function teken() {
   if (!midden) return;
   const van = volgt && hier ? hier : midden;
   getoond = rangschik(plekken, van, profiel.straal);
-  pins.clearLayers();
+  tekenDichtbij(van); pins.clearLayers();
   getoond.map((p, i) => [p, i]).reverse().forEach(([p, i]) => {
     const top = i < 5;
     L.marker([p.lat, p.lon], { title: p.naam, alt: p.naam, zIndexOffset: top ? 1000 : 0, icon: L.divIcon({ className: '', iconSize: [32, 32], html: `<div class="pin${top ? '' : ' stip'}" style="--k:${SOORTEN[p.soort].kleur}">${top ? i + 1 : ''}</div>` }) }).on('click', () => open(p)).addTo(pins);
@@ -31,6 +32,33 @@ function teken() {
   $('meer').textContent = alles ? 'Toon alleen de top 5' : `Toon alle ${getoond.length} plekken`;
   $('kop').textContent = getoond.length ? 'Aanraders voor jou' : 'Niets gevonden';
 }
+// Toiletten en drinkwater altijd, de rest pas als je inzoomt: anders zie je de kaart niet meer.
+const altijd = h => h.soort === 'toilet' || h.soort === 'water';
+function tekenHandig() {
+  handigLaag.clearLayers(); handigPins.clear();
+  for (const h of handig) {
+    const s = HANDIG[h.soort], t = h.tags;
+    const info = [t.opening_hours && `Open: ${t.opening_hours}`, t.fee === 'yes' && 'Betaald', t.fee === 'no' && 'Gratis', t.wheelchair === 'yes' && 'Rolstoeltoegankelijk'].filter(Boolean);
+    handigPins.set(h.id, L.marker([h.lat, h.lon], { title: s.naam, alt: s.naam, zIndexOffset: -1000, icon: L.divIcon({ className: '', iconSize: [28, 28], html: `<div class="hpin">${s.teken}</div>` }) })
+      .bindPopup(`<strong>${s.naam}</strong>${h.naam ? `<br>${esc(h.naam)}` : ''}${info.map(i => `<br>${esc(i)}`).join('')}<br><a href="https://www.google.com/maps/dir/?api=1&amp;travelmode=walking&amp;destination=${h.lat},${h.lon}" target="_blank" rel="noopener">Loop erheen</a>`));
+  }
+  zoomHandig();
+}
+function zoomHandig() {
+  const dicht = kaart.getZoom() >= 15;
+  for (const h of handig) { const m = handigPins.get(h.id); if (dicht || altijd(h) || m?.isPopupOpen()) handigLaag.addLayer(m); else handigLaag.removeLayer(m); }
+}
+kaart.on('zoomend', zoomHandig);
+function tekenDichtbij(van) {
+  const rij = Object.keys(HANDIG).flatMap(s => { const l = handig.filter(h => h.soort === s).map(h => ({ h, d: afstand(van, h) })).sort((a, b) => a.d - b.d); return l.length ? [l[0]] : []; });
+  $('handig').hidden = !rij.length;
+  $('handigrij').innerHTML = rij.map(({ h, d }) => `<button type="button" data-id="${esc(h.id)}">${HANDIG[h.soort].naam} <b>${meter(d)}</b></button>`).join('');
+}
+$('handigrij').onclick = e => {
+  const b = e.target.closest('button'), h = b && handig.find(x => x.id === b.dataset.id); if (!h) return;
+  kaart.setView([h.lat, h.lon], Math.max(16, kaart.getZoom()), { animate: false }); zoomHandig(); handigPins.get(h.id).openPopup();
+};
+
 // Bij grote natuurgebieden zegt de afstand tot het midden weinig.
 const ver = p => p.gebied && p.d > 400 ? 'vlakbij' : meter(p.d);
 
@@ -41,14 +69,14 @@ async function zoek(p, pasKaart) {
   if (pasKaart) kaart.fitBounds(cirkel.getBounds(), { padding: [8, 8] });
   schrijf('plek', { lat: p.lat, lon: p.lon, z: 14 });
   try {
-    const r = await zoekPlekken(p, profiel.straal, profiel.soorten);
+    const r = await zoekPlekken(p, profiel.straal, profiel.soorten, profiel.handig);
     if (nr !== beurt) return;
-    plekken = r.plekken; teken();
+    plekken = r.plekken; handig = r.handig; tekenHandig(); teken();
     $('status').textContent = [plekken.length ? `${plekken.length} ${plekken.length === 1 ? 'plek' : 'plekken'} binnen ${meter(profiel.straal)}.` : `Binnen ${meter(profiel.straal)} is niets bekend dat bij je profiel past. Kies een grotere afstand of meer onderwerpen.`,
       r.mis.length && `Niet bereikbaar: ${r.mis.join(', ')}. De lijst kan onvolledig zijn.`].filter(Boolean).join(' ');
   } catch {
     if (nr !== beurt) return;
-    plekken = []; teken(); $('kop').textContent = 'Zoeken lukte niet';
+    plekken = []; handig = []; tekenHandig(); teken(); $('kop').textContent = 'Zoeken lukte niet';
     $('status').textContent = 'De bronnen zijn niet bereikbaar. Controleer je verbinding en probeer het opnieuw.'; $('hierzoeken').hidden = false;
   }
 }
@@ -82,7 +110,7 @@ const http = u => { try { const x = new URL(u); return /^https?:$/.test(x.protoc
 const TALEN = { en: 'Engels', nl: 'Nederlands', fr: 'Frans', de: 'Duits' };
 async function open(p) {
   const nr = ++dbeurt, t = p.tags;
-  const feiten = [['Afstand', ver(p)], p.sinds && ['Uit', `${p.sinds.tekst} (volgens ${p.sinds.bron})`], t.architect && ['Architect', t.architect], t.opening_hours && ['Open', `${t.opening_hours} (kan verouderd zijn)`], t.description && ['Over', t.description], t.inscription && ['Opschrift', t.inscription]].filter(Boolean);
+  const feiten = [['Afstand', ver(p)], p.sinds && ['Uit', `${p.sinds.tekst} (volgens ${p.sinds.bron})`], t.architect && ['Architect', t.architect], t.fee === 'yes' && ['Toegang', 'Betaald'], t.opening_hours && ['Open', `${t.opening_hours} (kan verouderd zijn)`], t.description && ['Over', t.description], t.inscription && ['Opschrift', t.inscription]].filter(Boolean);
   const site = http(t.website || t['contact:website']);
   const links = [site && [site, 'Website'], p.osm && [p.osm, 'OpenStreetMap'], p.qid && [`https://www.wikidata.org/wiki/${p.qid}`, 'Wikidata'], [`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${p.lat},${p.lon}`, 'Loop erheen']].filter(Boolean);
   const heeft = Object.keys(p.wiki).length;
@@ -108,13 +136,14 @@ $('stralen').innerHTML = STRALEN.map(s => `<label><input type="radio" name="stra
 const form = $('profiel').querySelector('form');
 $('profielknop').onclick = () => {
   form.querySelectorAll('[name=soort]').forEach(i => { i.checked = profiel.soorten.includes(i.value); });
+  form.elements.handig.checked = profiel.handig;
   for (const n of ['straal', 'uitleg', 'taal']) form.elements[n].value = String(profiel[n]);
   $('pfout').textContent = ''; $('profiel').showModal();
 };
 form.onsubmit = e => {
   const f = new FormData(form), soorten = f.getAll('soort');
   if (!soorten.length) { e.preventDefault(); $('pfout').textContent = 'Kies minstens één onderwerp.'; return; }
-  profiel = { soorten, straal: +f.get('straal'), uitleg: f.get('uitleg'), taal: f.get('taal') };
+  profiel = { soorten, handig: f.has('handig'), straal: +f.get('straal'), uitleg: f.get('uitleg'), taal: f.get('taal') };
   schrijf('profiel', profiel); alles = false;
   if (midden) zoek(volgt && hier ? hier : midden, true);
 };

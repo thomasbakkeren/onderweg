@@ -4,7 +4,7 @@
 <title>Onderweg</title>
 <meta name="theme-color" content="#0f4c5c"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Onderweg">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icoon-180.png"><link rel="icon" href="icoon-180.png">
-<link rel="stylesheet" href="leaflet/leaflet.css"><link rel="stylesheet" href="stijl.css"></head>
+<link rel="stylesheet" href="leaflet/leaflet.css"><link rel="stylesheet" href="stijl.css?v=2"></head>
 <body>
 <header><h1>Onderweg</h1><button id="profielknop" type="button">Mijn profiel</button></header>
 <main>
@@ -12,15 +12,17 @@
     <button id="hierzoeken" type="button" hidden>Zoek op deze plek</button>
     <button id="locatie" type="button">Mijn locatie</button></section>
   <section id="lijstvak"><h2 id="kop">Wat is hier te zien?</h2><p id="status" role="status">Tik op ‘Mijn locatie’, of schuif de kaart naar een plek en zoek daar.</p>
+    <div id="handig" hidden><h3>Handig in de buurt</h3><div id="handigrij"></div></div>
     <ol id="lijst"></ol><button id="meer" type="button" hidden></button></section>
 </main>
 <dialog id="profiel" aria-labelledby="ptitel"><form method="dialog"><h2 id="ptitel">Mijn profiel</h2>
   <fieldset><legend>Wat zie je graag?</legend><div id="soorten"></div></fieldset>
+  <fieldset><legend>Handig onderweg</legend><div class="keuze"><label><input type="checkbox" name="handig" value="1" aria-describedby="handiguitleg"><span>Toon op de kaart</span></label></div><p class="klein" id="handiguitleg">Toiletten, drinkwater, bushaltes, parkeerplaatsen en bankjes, tot 2 km van je plek (bankjes tot 1 km).</p></fieldset>
   <fieldset><legend>Hoe ver wil je omlopen?</legend><div class="keuze" id="stralen"></div></fieldset>
   <fieldset><legend>Uitleg</legend><div class="keuze"><label><input type="radio" name="uitleg" value="kort"><span>Kort</span></label><label><input type="radio" name="uitleg" value="lang"><span>Uitgebreid</span></label></div></fieldset>
   <fieldset><legend>Taal van de uitleg</legend><div class="keuze"><label><input type="radio" name="taal" value="nl"><span>Nederlands</span></label><label><input type="radio" name="taal" value="en"><span>Engels</span></label></div></fieldset>
   <p class="klein">Je profiel blijft op dit toestel. Om plekken te vinden gaat je locatie naar OpenStreetMap en Wikipedia.</p>
   <p id="pfout" role="alert"></p><button class="hoofd" id="bewaar" type="submit">Bewaren</button></form></dialog>
 <dialog id="detail" aria-labelledby="dtitel"><div id="dinhoud"></div></dialog>
-<script src="leaflet/leaflet.js"></script><script type="module" src="app.js"></script>
+<script src="leaflet/leaflet.js"></script><script type="module" src="app.js?v=2"></script>
 </body></html>
