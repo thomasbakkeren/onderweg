@@ -4,14 +4,16 @@
 <title>Onderweg</title>
 <meta name="theme-color" content="#0f4c5c"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Onderweg">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icoon-180.png"><link rel="icon" href="icoon-180.png">
-<link rel="stylesheet" href="leaflet/leaflet.css"><link rel="stylesheet" href="stijl.css?v=7"></head>
+<link rel="stylesheet" href="leaflet/leaflet.css"><link rel="stylesheet" href="stijl.css?v=8"></head>
 <body>
 <header><h1>Onderweg</h1><button id="profielknop" type="button">Mijn profiel</button></header>
 <main>
   <section id="kaartvak"><div id="kaart" aria-label="Kaart met plekken"></div>
     <button id="vroeger" type="button" hidden>Vroeger</button>
-    <div id="vroegerbalk" role="group" aria-label="Historische kaart" hidden><output id="jaartal" for="jaar">1900</output><input id="jaar" type="range" min="0" step="1" value="4" aria-label="Jaar van de kaart"><button id="oudsluit" type="button" aria-label="Historische kaart sluiten">×</button>
-      <span>Nu</span><input id="dekking" type="range" min="0" max="100" value="100" aria-label="Van de kaart van nu naar de kaart van toen"><span>Toen</span><p id="oudstatus" role="status"></p></div>
+    <div id="vroegerbalk" role="group" aria-label="Historische kaart" hidden>
+      <div class="jaarrij"><button id="ouder" type="button" aria-label="Oudere kaart">‹</button><p>Kaart uit <output id="jaartal">1900</output></p><button id="nieuwer" type="button" aria-label="Nieuwere kaart">›</button><button id="oudsluit" type="button">Sluiten</button></div>
+      <div class="kijk" id="kijk"><label><input type="radio" name="kijk" value="0"><span>Nu</span></label><label><input type="radio" name="kijk" value="50"><span>Door elkaar</span></label><label><input type="radio" name="kijk" value="100" checked><span id="toen">1900</span></label></div>
+      <p id="oudstatus" role="status"></p></div>
     <button id="hierzoeken" type="button" hidden>Zoek op deze plek</button>
     <label id="fotoknop"><input id="camera" type="file" accept="image/*" capture="environment"><span>Maak een foto</span></label>
     <button id="locatie" type="button">Mijn locatie</button></section>
@@ -40,5 +42,5 @@
 <dialog id="fotovak" aria-labelledby="ftitel"><img id="fbeeld" alt="Je foto"><h2 id="ftitel">Is het een van deze?</h2><p id="fstatus" role="status"></p><ol id="flijst"></ol>
   <div id="faivak"><button class="hoofd" id="fvraag" type="button"></button><p class="klein" id="ftip"></p><details><summary>Bekijk de vraag die meegaat</summary><p id="ftekst"></p></details></div>
   <button class="tweede" id="fsluit" type="button">Sluiten</button></dialog>
-<script src="leaflet/leaflet.js"></script><script type="module" src="app.js?v=7"></script>
+<script src="leaflet/leaflet.js"></script><script type="module" src="app.js?v=8"></script>
 </body></html>

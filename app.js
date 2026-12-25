@@ -1,6 +1,6 @@
-import { SOORTEN, STANDAARD, HANDIG, afstand, zoekPlekken, haalRoutes, rangschik, haalTekst } from './bronnen.js?v=7';
-import { AIS, maakVraag, verklein, deel } from './foto.js?v=7';
-import { JAREN, inNederland, oudeKaart } from './vroeger.js?v=7';
+import { SOORTEN, STANDAARD, HANDIG, afstand, zoekPlekken, haalRoutes, rangschik, haalTekst } from './bronnen.js?v=8';
+import { AIS, maakVraag, verklein, deel } from './foto.js?v=8';
+import { JAREN, inNederland, oudeKaart } from './vroeger.js?v=8';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const meter = d => d < 950 ? `${Math.max(10, Math.round(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.0', '').replace('.', ',')} km`;
@@ -110,7 +110,8 @@ async function zoek(p, pasKaart) {
     if (nr !== beurt) return;
     plekken = r.plekken; handig = r.handig; tekenHandig(); teken();
     $('status').textContent = [plekken.length ? `${plekken.length} ${plekken.length === 1 ? 'plek' : 'plekken'} binnen ${meter(profiel.straal)}.` : `Binnen ${meter(profiel.straal)} is niets bekend dat bij je profiel past. Kies een grotere afstand of meer onderwerpen.`,
-      r.mis.length && `Niet bereikbaar: ${r.mis.join(', ')}. De lijst kan onvolledig zijn.${r.reden ? ` (Vici.org: ${r.reden})` : ''}`].filter(Boolean).join(' ');
+      r.mis.some(m => m !== 'Vici.org') && `Niet bereikbaar: ${r.mis.filter(m => m !== 'Vici.org').join(', ')}. De lijst kan onvolledig zijn.`,
+      r.reden && `Vici.org doet nog niet mee (${r.reden.replace('vici.org: ', '')}).`].filter(Boolean).join(' ');
   } catch {
     if (nr !== beurt) return;
     plekken = []; handig = []; tekenHandig(); teken(); $('kop').textContent = 'Zoeken lukte niet';
@@ -241,21 +242,23 @@ kaart.createPane('vroeger').style.zIndex = 250;
 let oud = null;
 const vroegerKan = () => { const c = kaart.getCenter().wrap(), kan = inNederland(c.lat, c.lng); $('vroeger').hidden = !kan || !!oud; };
 kaart.on('moveend', vroegerKan); vroegerKan();
-$('jaar').max = JAREN.length - 1;
-const toonJaar = () => { const j = JAREN[$('jaar').value]; $('jaartal').textContent = j; $('jaar').setAttribute('aria-valuetext', j); };
+let jaarWacht = 0, jaarNr = JAREN.indexOf(1900);
+const toonJaar = () => { $('jaartal').textContent = $('toen').textContent = JAREN[jaarNr]; $('ouder').disabled = jaarNr === 0; $('nieuwer').disabled = jaarNr === JAREN.length - 1; };
+const wisOud = behalve => kaart.eachLayer(l => { if (l.options.pane === 'vroeger' && l !== behalve) l.remove(); });
 function laadJaar() {
   toonJaar();
-  const vorige = oud, laag = oudeKaart(L, JAREN[$('jaar').value], 'vroeger'); let raak = 0;
+  const laag = oudeKaart(L, JAREN[jaarNr], 'vroeger'); let raak = 0;
   oud = laag; $('oudstatus').textContent = 'Kaart laden…';
   laag.on('stuk', e => { raak += e.raak; });
   laag.on('loading', () => { raak = 0; });
-  laag.on('load', () => { if (vorige) vorige.remove(); if (oud === laag) $('oudstatus').textContent = raak ? '' : 'Voor deze plek en dit jaar is geen kaart geladen.'; });
+  laag.on('load', () => { if (oud !== laag) return; wisOud(laag); $('oudstatus').textContent = raak ? '' : 'Voor deze plek en dit jaar is geen kaart geladen.'; });
   laag.addTo(kaart);
 }
 $('vroeger').onclick = () => { $('kaartvak').classList.add('oud'); $('vroegerbalk').hidden = false; kaart.invalidateSize(); if (kaart.getZoom() < 13) kaart.setZoom(13, { animate: false }); laadJaar(); vroegerKan(); };
-$('jaar').oninput = toonJaar; $('jaar').onchange = laadJaar;
-$('dekking').oninput = () => { kaart.getPane('vroeger').style.opacity = $('dekking').value / 100; };
+const kijk = w => { kaart.getPane('vroeger').style.opacity = w / 100; $('kijk').querySelector(`[value="${w}"]`).checked = true; };
+const stapJaar = d => { jaarNr = Math.max(0, Math.min(JAREN.length - 1, jaarNr + d)); if (kaart.getPane('vroeger').style.opacity === '0') kijk(100); toonJaar(); $('oudstatus').textContent = 'Kaart laden…'; clearTimeout(jaarWacht); jaarWacht = setTimeout(laadJaar, 300); };
+$('ouder').onclick = () => stapJaar(-1); $('nieuwer').onclick = () => stapJaar(1);
+$('kijk').onchange = e => kijk(e.target.value);
 $('oudsluit').onclick = () => {
-  kaart.eachLayer(l => { if (l.options.pane === 'vroeger') l.remove(); });
-  oud = null; $('vroegerbalk').hidden = true; $('kaartvak').classList.remove('oud'); kaart.invalidateSize(); vroegerKan();
+  clearTimeout(jaarWacht); oud = null; wisOud(); $('vroegerbalk').hidden = true; $('kaartvak').classList.remove('oud'); kaart.invalidateSize(); vroegerKan();
 };
