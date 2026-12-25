@@ -1,5 +1,5 @@
-import { SOORTEN, STANDAARD, HANDIG, afstand, zoekPlekken, rangschik, haalTekst } from './bronnen.js?v=2';
-import { AIS, maakVraag, verklein, deel } from './foto.js?v=3';
+import { SOORTEN, STANDAARD, HANDIG, afstand, zoekPlekken, rangschik, haalTekst } from './bronnen.js?v=4';
+import { AIS, maakVraag, verklein, deel } from './foto.js?v=4';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const meter = d => d < 950 ? `${Math.max(10, Math.round(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.0', '').replace('.', ',')} km`;
@@ -28,7 +28,7 @@ function teken() {
     L.marker([p.lat, p.lon], { title: p.naam, alt: p.naam, zIndexOffset: top ? 1000 : 0, icon: L.divIcon({ className: '', iconSize: [32, 32], html: `<div class="pin${top ? '' : ' stip'}" style="--k:${SOORTEN[p.soort].kleur}">${top ? i + 1 : ''}</div>` }) }).on('click', () => open(p)).addTo(pins);
   });
   const n = alles ? getoond.length : Math.min(5, getoond.length);
-  $('lijst').innerHTML = getoond.slice(0, n).map((p, i) => `<li><button type="button" data-i="${i}"><span class="pin" style="--k:${SOORTEN[p.soort].kleur}">${i + 1}</span><span><strong>${esc(p.naam)}</strong><small>${[SOORTEN[p.soort].een, p.sinds && esc(p.sinds.tekst), Object.keys(p.wiki).length && 'met verhaal'].filter(Boolean).join(' · ')}</small></span><span class="m">${ver(p)}</span></button></li>`).join('');
+  $('lijst').innerHTML = getoond.slice(0, n).map((p, i) => `<li><button type="button" data-i="${i}"><span class="pin" style="--k:${SOORTEN[p.soort].kleur}">${i + 1}</span><span><strong>${esc(p.naam)}</strong><small>${[SOORTEN[p.soort].een, p.sinds && esc(p.sinds.tekst), (Object.keys(p.wiki).length || p.vici?.tekst) && 'met verhaal'].filter(Boolean).join(' · ')}</small></span><span class="m">${ver(p)}</span></button></li>`).join('');
   $('meer').hidden = getoond.length <= 5;
   $('meer').textContent = alles ? 'Toon alleen de top 5' : `Toon alle ${getoond.length} plekken`;
   $('kop').textContent = getoond.length ? 'Aanraders voor jou' : 'Niets gevonden';
@@ -65,7 +65,7 @@ const ver = p => p.gebied && p.d > 400 ? 'vlakbij' : meter(p.d);
 
 async function zoek(p, pasKaart) {
   const nr = ++beurt; midden = p; laatste = Date.now();
-  $('hierzoeken').hidden = true; $('status').textContent = 'Zoeken in OpenStreetMap en Wikipedia…';
+  $('hierzoeken').hidden = true; $('status').textContent = 'Plekken zoeken…';
   cirkel?.remove(); cirkel = L.circle([p.lat, p.lon], { radius: profiel.straal, color: '#0f4c5c', weight: 2, fillOpacity: .05, interactive: false }).addTo(kaart);
   if (pasKaart) kaart.fitBounds(cirkel.getBounds(), { padding: [8, 8] });
   schrijf('plek', { lat: p.lat, lon: p.lon, z: 14 });
@@ -113,9 +113,9 @@ async function open(p) {
   const nr = ++dbeurt, t = p.tags;
   const feiten = [['Afstand', ver(p)], p.sinds && ['Uit', `${p.sinds.tekst} (volgens ${p.sinds.bron})`], t.architect && ['Architect', t.architect], t.fee === 'yes' && ['Toegang', 'Betaald'], t.opening_hours && ['Open', `${t.opening_hours} (kan verouderd zijn)`], t.description && ['Over', t.description], t.inscription && ['Opschrift', t.inscription]].filter(Boolean);
   const site = http(t.website || t['contact:website']);
-  const links = [site && [site, 'Website'], p.osm && [p.osm, 'OpenStreetMap'], p.qid && [`https://www.wikidata.org/wiki/${p.qid}`, 'Wikidata'], [`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${p.lat},${p.lon}`, 'Loop erheen']].filter(Boolean);
+  const links = [site && [site, 'Website'], p.osm && [p.osm, 'OpenStreetMap'], p.vici && [p.vici.url, 'Bekijk op Vici.org'], p.qid && [`https://www.wikidata.org/wiki/${p.qid}`, 'Wikidata'], [`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${p.lat},${p.lon}`, 'Loop erheen']].filter(Boolean);
   const heeft = Object.keys(p.wiki).length;
-  $('dinhoud').innerHTML = `<div id="dfoto"></div><p class="soort">${SOORTEN[p.soort].een}</p><h2 id="dtitel">${esc(p.naam)}</h2><dl>${feiten.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl><p id="tekst">${heeft ? 'Verhaal ophalen…' : 'Over deze plek is geen Wikipedia-artikel gevonden.'}</p><p id="taalnoot" class="klein"></p><div class="links" id="dlinks">${links.map(([u, n]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div><button class="hoofd" type="button" id="dsluit">Sluiten</button>`;
+  $('dinhoud').innerHTML = `<div id="dfoto"></div><p class="soort">${SOORTEN[p.soort].een}</p><h2 id="dtitel">${esc(p.naam)}</h2><dl>${feiten.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl><p id="tekst">${heeft ? 'Verhaal ophalen…' : p.vici ? esc(p.vici.tekst || 'Op Vici.org vind je meer over deze plek.') : 'Over deze plek is geen Wikipedia-artikel gevonden.'}</p><p id="taalnoot" class="klein">${!heeft && p.vici ? 'Bron: Vici.org (CC BY-SA 3.0).' : ''}</p><div class="links" id="dlinks">${links.map(([u, n]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div><button class="hoofd" type="button" id="dsluit">Sluiten</button>`;
   $('dsluit').onclick = () => $('detail').close();
   if (!$('detail').open) $('detail').showModal();
   $('detail').scrollTop = 0;

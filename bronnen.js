@@ -218,6 +218,39 @@ export function voegSamen(plekken, artikelen, soorten) {
   return uit;
 }
 
+// Vici.org: archeologische atlas van de oudheid (CC BY-SA 3.0, met link naar de bron).
+// De veldnamen zijn niet gedocumenteerd, dus onbekende vormen worden overgeslagen of gemeld in plaats van geraden.
+export function viciNaarPlekken(d) {
+  if (!Array.isArray(d?.features)) throw new Error('vici.org: onverwacht antwoord');
+  const punten = d.features.filter(f => f?.geometry?.type === 'Point');
+  const uit = punten.flatMap(f => {
+    const e = f.properties || {}, [lon, lat] = (f.geometry.coordinates || []).map(Number);
+    const schoon = s => typeof s === 'string' ? s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : '';
+    const naam = schoon(e.title || e.name), nr = [e.id, f.id, /\/vici\/(\d+)/.exec(e.url || '')?.[1]].find(x => /^\d+$/.test(String(x ?? '')));
+    if (!naam || !nr || !Number.isFinite(lat) || !Number.isFinite(lon)) return [];
+    return [{ id: `vici/${nr}`, naam, soort: 'archeo', lat, lon, echteNaam: true, tags: {}, qid: null, wiki: {}, vici: { url: `https://vici.org/vici/${nr}/`, tekst: schoon(e.summary || e.description) } }];
+  });
+  if (punten.length && !uit.length) throw new Error('vici.org: onbekende velden');
+  return uit;
+}
+async function haalVici(p, straal) {
+  const dy = straal / 111320, dx = dy / Math.max(.05, Math.cos(p.lat * Math.PI / 180));
+  const vak = [p.lat - dy, p.lon - dx, p.lat + dy, p.lon + dx].map(x => x.toFixed(5)).join(',');
+  return viciNaarPlekken(await json(`https://vici.org/geojson.php?bounds=${vak}&zoom=15`, {}, 12000)).filter(q => afstand(p, q) <= straal);
+}
+export function voegViciToe(plekken, vici) {
+  for (const v of vici) {
+    const k = kern(v.naam);
+    const p = plekken.find(q => {
+      if (q.vici || !q.echteNaam || afstand(q, v) > 300) return false;
+      const n = kern(q.osmNaam || q.naam);
+      return n.length > 0 && k.length > 0 && (n.every(w => k.includes(w)) || k.every(w => n.includes(w)));
+    });
+    if (p) p.vici = v.vici; else plekken.push(v);
+  }
+  return plekken;
+}
+
 export function jaartal(tijd, precisie) {
   const m = /^([+-]?)0*(\d+)-/.exec(tijd); if (!m) return null;
   const j = +m[2], vc = m[1] === '-' ? ' v.Chr.' : '';
@@ -246,12 +279,12 @@ async function haalDatums(plekken) {
 }
 
 export async function zoekPlekken(p, straal, soorten, handig = false) {
-  const namen = ['OpenStreetMap', 'Wikipedia (Engels)', 'Wikipedia (Nederlands)'];
-  const r = await Promise.allSettled([haalOverpass(p, straal, soorten, handig), haalWikipedia('en', p, straal), haalWikipedia('nl', p, straal)]);
+  const namen = ['OpenStreetMap', 'Wikipedia (Engels)', 'Wikipedia (Nederlands)', 'Vici.org'];
+  const r = await Promise.allSettled([haalOverpass(p, straal, soorten, handig), haalWikipedia('en', p, straal), haalWikipedia('nl', p, straal), soorten.includes('archeo') ? haalVici(p, straal) : []]);
   const mis = namen.filter((_, i) => r[i].status === 'rejected');
-  if (mis.length === 3) throw new Error('geen bron bereikbaar');
-  const [osm, en, nl] = r.map(x => x.value || []);
-  const plekken = voegSamen(osm.plekken || [], [...en, ...nl], soorten);
+  if (namen.slice(0, 3).every(n => mis.includes(n)) && !r[3].value?.length) throw new Error('geen bron bereikbaar');
+  const [osm, en, nl, vici] = r.map(x => x.value || []);
+  const plekken = voegViciToe(voegSamen(osm.plekken || [], [...en, ...nl], soorten), vici);
   for (const q of plekken) { const s = osmDatum(q.tags.start_date); if (s) q.sinds = { tekst: s, bron: 'OpenStreetMap' }; }
   try { await haalDatums(plekken); } catch { mis.push('Wikidata'); }
   return { plekken, handig: osm.handig || [], mis };
@@ -262,7 +295,7 @@ export function rangschik(plekken, hier, straal) {
   const lijst = plekken.map(p => {
     const d = afstand(hier, p), t = p.tags;
     let s = 40 * Math.max(0, 1 - d / straal);
-    if (Object.keys(p.wiki).length) s += 30; else if (p.qid) s += 8;
+    if (Object.keys(p.wiki).length) s += 30; else if (p.vici) s += 20; else if (p.qid) s += 8;
     if (p.sinds) s += 8;
     if (t.heritage || t['listed_status'] || t['HE_ref']) s += 8;
     if (p.foto) s += 5;

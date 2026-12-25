@@ -3,7 +3,7 @@
 Webapp voor wandelaars: toont interessante plekken in de buurt, gesorteerd op je eigen voorkeuren.
 
 - `index.html`, `stijl.css`, `app.js`: scherm, kaart, lijst en profiel
-- `bronnen.js`: zoekt in OpenStreetMap, Wikipedia en Wikidata, voegt samen en sorteert
+- `bronnen.js`: zoekt in OpenStreetMap, Wikipedia, Wikidata en Vici.org (CC BY-SA 3.0), voegt samen en sorteert
 - `foto.js`: foto verkleinen en met een vraag delen met de AI-app van de gebruiker
 - `leaflet/`: kaartbibliotheek (Leaflet 1.9.4)
 

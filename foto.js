@@ -12,7 +12,7 @@ export const AIS = {
 export function maakVraag(kandidaten, plek, { taal, uitleg }, soortNaam) {
   const lijst = kandidaten.map(p => {
     const l = Object.keys(p.wiki)[0];
-    return `- ${p.naam} (${soortNaam(p)}, ongeveer ${Math.round(p.d / 10) * 10} m${p.sinds ? `, ${p.sinds.tekst}` : ''})${l ? ` https://${l}.wikipedia.org/wiki/${encodeURIComponent(p.wiki[l].replace(/ /g, '_'))}` : ''}`;
+    return `- ${p.naam} (${soortNaam(p)}, ongeveer ${Math.round(p.d / 10) * 10} m${p.sinds ? `, ${p.sinds.tekst}` : ''})${l ? ` https://${l}.wikipedia.org/wiki/${encodeURIComponent(p.wiki[l].replace(/ /g, '_'))}` : p.vici ? ` ${p.vici.url}` : ''}`;
   });
   return [
     'Wat staat er op deze foto? Ik ben aan het wandelen en sta er nu voor.',
