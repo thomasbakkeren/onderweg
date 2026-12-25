@@ -1,4 +1,5 @@
 import { SOORTEN, STANDAARD, HANDIG, afstand, zoekPlekken, rangschik, haalTekst } from './bronnen.js?v=2';
+import { AIS, maakVraag, verklein, deel } from './foto.js?v=3';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const meter = d => d < 950 ? `${Math.max(10, Math.round(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.0', '').replace('.', ',')} km`;
@@ -6,7 +7,7 @@ const STRALEN = [250, 500, 1000, 2000, 5000];
 const lees = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } };
 const schrijf = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* privémodus */ } };
 
-let profiel = { soorten: STANDAARD, handig: false, straal: 1000, uitleg: 'kort', taal: 'nl', ...lees('profiel', {}) };
+let profiel = { soorten: STANDAARD, handig: false, straal: 1000, uitleg: 'kort', taal: 'nl', ai: 'anders', ...lees('profiel', {}) };
 let hier = null, midden = null, laatste = 0, plekken = [], handig = [], getoond = [], alles = false, volgt = false, wacht = null, beurt = 0, dbeurt = 0;
 
 const start = lees('plek', { lat: 52.95, lon: 0.95, z: 11 }); // eerste keer: de kust van Norfolk
@@ -129,21 +130,69 @@ async function open(p) {
   $('taalnoot').textContent = `Bron: Wikipedia${r.taal !== profiel.taal ? `. Alleen gevonden in het ${TALEN[r.taal] || r.taal}` : ''}.`;
   $('dlinks').insertAdjacentHTML('afterbegin', `<a href="${esc(r.url)}" target="_blank" rel="noopener">Lees meer op Wikipedia</a>`);
 }
-for (const d of [$('detail'), $('profiel')]) d.addEventListener('click', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) d.close(); } });
+for (const d of [$('detail'), $('profiel'), $('fotovak')]) d.addEventListener('click', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) d.close(); } });
 
 $('soorten').innerHTML = Object.entries(SOORTEN).map(([k, s]) => `<label><input type="checkbox" name="soort" value="${k}"><span>${s.naam}</span></label>`).join('');
 $('stralen').innerHTML = STRALEN.map(s => `<label><input type="radio" name="straal" value="${s}"><span>${meter(s)}</span></label>`).join('');
+$('ais').innerHTML = Object.entries(AIS).map(([k, a]) => `<label><input type="radio" name="ai" value="${k}"><span>${a.naam}</span></label>`).join('');
+$('ais').onchange = e => { $('applehulp').hidden = e.target.value !== 'apple'; };
 const form = $('profiel').querySelector('form');
 $('profielknop').onclick = () => {
   form.querySelectorAll('[name=soort]').forEach(i => { i.checked = profiel.soorten.includes(i.value); });
   form.elements.handig.checked = profiel.handig;
-  for (const n of ['straal', 'uitleg', 'taal']) form.elements[n].value = String(profiel[n]);
-  $('pfout').textContent = ''; $('profiel').showModal();
+  for (const n of ['straal', 'uitleg', 'taal', 'ai']) form.elements[n].value = String(profiel[n]);
+  $('applehulp').hidden = profiel.ai !== 'apple'; $('pfout').textContent = ''; $('profiel').showModal();
 };
 form.onsubmit = e => {
   const f = new FormData(form), soorten = f.getAll('soort');
   if (!soorten.length) { e.preventDefault(); $('pfout').textContent = 'Kies minstens één onderwerp.'; return; }
-  profiel = { soorten, handig: f.has('handig'), straal: +f.get('straal'), uitleg: f.get('uitleg'), taal: f.get('taal') };
+  profiel = { soorten, handig: f.has('handig'), straal: +f.get('straal'), uitleg: f.get('uitleg'), taal: f.get('taal'), ai: f.get('ai') };
   schrijf('profiel', profiel); alles = false;
   if (midden) zoek(volgt && hier ? hier : midden, true);
+};
+
+// Foto: eerst zelf kijken wat er vlakbij is, daarna eventueel de AI van de gebruiker.
+let foto = null, vraag = '', fkandidaten = [], fbeurt = 0, fotoUrl = null;
+const plekNu = () => new Promise((ok, mis) => { setTimeout(mis, 15000); if (!navigator.geolocation) return mis();
+  navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), mis, { enableHighAccuracy: true, maximumAge: 15000, timeout: 12000 });
+});
+$('camera').onchange = async e => {
+  const bestand = e.target.files[0]; e.target.value = ''; if (!bestand) return;
+  const nr = ++fbeurt, ai = AIS[profiel.ai] || AIS.anders;
+  foto = null; vraag = ''; fkandidaten = []; $('flijst').innerHTML = ''; $('fbeeld').hidden = true;
+  $('ftitel').textContent = 'Even kijken…'; $('fstatus').textContent = 'Je locatie bepalen en plekken vlakbij zoeken…';
+  $('faivak').hidden = profiel.ai === 'geen'; $('fvraag').disabled = true; $('fvraag').textContent = ai.knop || ''; $('ftip').textContent = ai.tip || '';
+  $('fotovak').showModal();
+  const klaar = verklein(bestand).then(f => {
+    if (nr !== fbeurt) return;
+    foto = f; if (fotoUrl) URL.revokeObjectURL(fotoUrl);
+    fotoUrl = URL.createObjectURL(f); $('fbeeld').src = fotoUrl; $('fbeeld').hidden = false;
+  });
+  klaar.catch(() => {}); // wordt verderop afgehandeld
+  let plek = null, lukt = true;
+  try {
+    plek = await plekNu();
+    // Je voorkeuren tellen hier niet mee: je kunt van alles fotograferen.
+    const r = await zoekPlekken(plek, 500, Object.keys(SOORTEN));
+    lukt = !r.mis.includes('OpenStreetMap');
+    if (nr !== fbeurt) return;
+    fkandidaten = r.plekken.map(p => ({ ...p, d: afstand(plek, p) })).sort((a, b) => a.d - b.d).slice(0, 5);
+  } catch { lukt = false; }
+  let leesbaar = true;
+  try { await klaar; } catch { leesbaar = false; }
+  if (nr !== fbeurt) return;
+  $('flijst').innerHTML = fkandidaten.map((p, i) => `<li><button type="button" data-i="${i}"><span class="pin" style="--k:${SOORTEN[p.soort].kleur}">${i + 1}</span><span><strong>${esc(p.naam)}</strong><small>${SOORTEN[p.soort].een}</small></span><span class="m">${ver(p)}</span></button></li>`).join('');
+  $('ftitel').textContent = fkandidaten.length ? 'Is het een van deze?' : 'Geen bekende plek vlakbij';
+  $('fstatus').textContent = [!leesbaar && 'Deze foto kon niet worden gelezen. Maak er nog een.', !plek && 'Je locatie is niet gevonden, dus de app weet niet wat er vlakbij is.', plek && !lukt && 'Niet alle bronnen waren bereikbaar, de lijst kan onvolledig zijn.', fkandidaten.length && 'De dichtstbijzijnde plekken staan bovenaan. Tik erop voor het verhaal.'].filter(Boolean).join(' ');
+  vraag = maakVraag(fkandidaten, plek, profiel, p => SOORTEN[p.soort].een.toLowerCase());
+  $('ftekst').textContent = vraag; $('fvraag').disabled = !leesbaar;
+};
+$('flijst').onclick = e => { const b = e.target.closest('button'); if (b) open(fkandidaten[b.dataset.i]); };
+$('fsluit').onclick = () => $('fotovak').close();
+$('fotovak').addEventListener('close', () => { if (!$('fotovak').open) fbeurt++; });
+$('fvraag').onclick = async () => {
+  if (!foto) return;
+  const nr = fbeurt, r = await deel(foto, vraag); if (nr !== fbeurt) return;
+  const plak = r.gekopieerd ? ' De vraag staat ook op je klembord: staat hij niet bij de foto, plak hem dan.' : '';
+  $('ftip').textContent = r.gedeeld ? `Het antwoord verschijnt in je AI-app.${plak}` : r.reden === 'gestopt' ? `Niet gedeeld. ${(AIS[profiel.ai] || AIS.anders).tip}${plak}` : `Delen lukt in deze browser niet.${r.gekopieerd ? ' De vraag is gekopieerd: open je AI-app, voeg de foto toe en plak de vraag.' : ''}`;
 };

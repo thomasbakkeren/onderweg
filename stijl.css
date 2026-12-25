@@ -7,6 +7,7 @@ h1{font-size:24px;margin:0;letter-spacing:-.02em}header button{background:none;b
 main{flex:1;min-height:0;display:flex;flex-direction:column}#kaartvak{position:relative;height:44%;isolation:isolate}#kaart{height:100%;background:#a9d3de}
 #kaartvak>button{position:absolute;z-index:1000;border:0;border-radius:22px;padding:0 18px;font-weight:600;box-shadow:0 2px 8px #0005}
 #hierzoeken{top:12px;left:50%;transform:translateX(-50%);background:#fff;color:#13242a}#locatie{bottom:26px;right:12px;background:var(--zee);color:#fff}
+#fotoknop{position:absolute;z-index:1000;left:12px;bottom:26px}#fotoknop span{background:var(--rood);color:light-dark(#fff,#13242a);border:0;padding:0 18px;font-weight:600;box-shadow:0 2px 8px #0005}
 #lijstvak{flex:1;overflow-y:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}h2{font-size:22px;line-height:1.2;margin:0 0 4px}#status{margin:0 0 8px;color:var(--zacht)}
 ol{list-style:none;margin:0;padding:0}li button{width:100%;display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;text-align:left;background:none;border:0;border-bottom:1px solid var(--lijn);color:inherit;padding:12px 0}
 li strong{display:block;line-height:1.3;overflow-wrap:break-word}li small{font-size:14px;color:var(--zacht)}li .m{font-weight:600;white-space:nowrap}
@@ -24,3 +25,5 @@ label input:checked+span{background:var(--zee);border-color:var(--zee);color:#ff
 #tekst{white-space:pre-line}.links{display:flex;flex-wrap:wrap;gap:4px 20px;margin:12px 0}.links a{color:light-dark(#0b6076,#7fd0e2);display:inline-flex;align-items:center;min-height:44px}
 @media(prefers-color-scheme:dark){.leaflet-tile-pane{filter:brightness(.78)}}
 @media(min-width:800px){main{flex-direction:row-reverse}#kaartvak{height:auto;flex:1}#lijstvak{flex:0 0 400px}dialog{margin:auto;border-radius:20px}}
+#fbeeld{display:block;width:calc(100% + 40px);margin:-20px -20px 16px;height:200px;object-fit:cover}#fstatus{margin:0;color:var(--zacht)}#faivak{margin-top:16px}#fvraag:disabled{opacity:.5}#ftekst{white-space:pre-line;font-size:14px;overflow-wrap:anywhere}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}.stappen{list-style:decimal;padding-left:22px}.stappen li{margin-bottom:6px}.tweede{width:100%;margin-top:12px;border:0;border-radius:12px;background:var(--vlak);color:inherit;font-weight:600;min-height:50px}

@@ -4,6 +4,7 @@ Webapp voor wandelaars: toont interessante plekken in de buurt, gesorteerd op je
 
 - `index.html`, `stijl.css`, `app.js`: scherm, kaart, lijst en profiel
 - `bronnen.js`: zoekt in OpenStreetMap, Wikipedia en Wikidata, voegt samen en sorteert
+- `foto.js`: foto verkleinen en met een vraag delen met de AI-app van de gebruiker
 - `leaflet/`: kaartbibliotheek (Leaflet 1.9.4)
 
 Er is geen bouwstap. Lokaal bekijken: `python3 -m http.server` en open http://localhost:8000.
