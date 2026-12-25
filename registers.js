@@ -1,5 +1,5 @@
 // Monumentenregisters: Historic England (NHLE) en het Rijksmonumentenregister (RCE).
-import { naarRD, inNederland } from './vroeger.js?v=10';
+import { naarRD, inNederland } from './vroeger.js?v=11';
 
 export const REGISTERS = { he: 'Historic England', rce: 'Rijksmonumentenregister' };
 export const registerUrl = (r, nr) => r === 'he' ? `https://historicengland.org.uk/listing/the-list/list-entry/${nr}` : `https://monumentenregister.cultureelerfgoed.nl/monumenten/${nr}`;
@@ -29,11 +29,13 @@ function lees(d, maak) {
   return uit;
 }
 
-export const leesHE = (d, scheduled = false) => lees(d, (e, [lon, lat]) => {
-  const nr = veld(e, /^listentry(number|no)?$/), naam = netjes(veld(e, /^(name|listentryname)$/)), datum = veld(e, /^(list|sched)date$/);
+// Behalve gebouwen ook gebieden: archeologie, historische parken, slagvelden en werelderfgoed.
+export const HELAGEN = { archeo: 'Scheduled monument', park: 'Registered park or garden', slagveld: 'Registered battlefield', wereld: 'Werelderfgoed (UNESCO)' };
+export const leesHE = (d, laag = '') => lees(d, (e, [lon, lat]) => {
+  const nr = veld(e, /^listentry(number|no)?$/), naam = netjes(veld(e, /^(name|listentryname)$/)), datum = veld(e, /^(list|sched|reg|inscr)date$/);
   if (!/^\d{7}$/.test(nr) || !naam) return [];
   const j = /^\d{9,}$/.test(datum) || /^-\d+$/.test(datum) ? new Date(+datum).getUTCFullYear() : +(/\b(18|19|20)\d\d\b/.exec(datum)?.[0] || 0);
-  return [{ r: 'he', nr, naam, scheduled, soortnaam: '', rang: /^I{1,2}\*?$/.test(veld(e, /^grade$/)) ? veld(e, /^grade$/) : '', sinds: j > 1880 ? j : 0, lat, lon }];
+  return [{ r: 'he', nr, naam, laag, soortnaam: '', rang: /^I{1,2}\*?$/.test(veld(e, /^grade$/)) ? veld(e, /^grade$/) : '', sinds: j > 1880 ? j : 0, lat, lon }];
 });
 
 export const leesRCE = d => lees(d, (e, [a, b]) => {
@@ -46,9 +48,10 @@ export async function haalRegister(p, straal, json) {
   const r = registerBij(p), s = Math.min(straal, 2500);
   if (r === 'he') {
     const laag = (n, extra) => json(`https://services-eu1.arcgis.com/ZOdPfBS3aqqDYPUQ/ArcGIS/rest/services/National_Heritage_List_for_England_NHLE_v02_VIEW/FeatureServer/${n}/query?${new URLSearchParams({ where: '1=1', geometry: `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`, geometryType: 'esriGeometryPoint', inSR: 4326, distance: s, units: 'esriSRUnit_Meter', spatialRel: 'esriSpatialRelIntersects', outFields: '*', outSR: 4326, f: 'geojson', ...extra })}`, {}, 12000);
-    const [gebouwen, archeo] = await Promise.allSettled([laag(0, { resultRecordCount: 2000 }).then(d => leesHE(d)), laag(6, { maxAllowableOffset: .0003 }).then(d => leesHE(d, true))]);
+    const vlak = (n, naam) => laag(n, { maxAllowableOffset: .0003 }).then(d => leesHE(d, naam));
+    const [gebouwen, ...vlakken] = await Promise.allSettled([laag(0, { resultRecordCount: 2000 }).then(d => leesHE(d)), vlak(6, 'archeo'), vlak(7, 'park'), vlak(8, 'slagveld'), vlak(10, 'wereld')]);
     if (gebouwen.status === 'rejected') throw gebouwen.reason;
-    return [...gebouwen.value, ...(archeo.value || [])];
+    return [...gebouwen.value, ...vlakken.flatMap(v => v.value || [])];
   }
   if (r === 'rce') {
     const [x, y] = naarRD(p.lat, p.lon).map(Math.round);
@@ -59,6 +62,37 @@ export async function haalRegister(p, straal, json) {
     return lijst;
   }
   return [];
+}
+
+// Beschermde stads- en dorpsgezichten en werelderfgoed: gebieden waar je doorheen loopt.
+// Van een gebied dat uit losse delen bestaat telt het deel dat het dichtst bij je ligt.
+export function dichtstePunt(g, p) {
+  const delen = g?.type === 'MultiPolygon' ? g.coordinates : g?.type === 'Polygon' ? [g.coordinates] : []; let best = null;
+  for (const [rand] of delen) {
+    if (!rand?.length) continue;
+    const l = rand.map(([a, b]) => a > b ? { lat: a, lon: b } : { lat: b, lon: a }), k = Math.cos(p.lat * Math.PI / 180), m = (q) => 111320 * Math.hypot(q.lat - p.lat, (q.lon - p.lon) * k);
+    let binnen = false, d = Infinity, pt = null;
+    l.forEach((q, i) => { const r = l[i ? i - 1 : l.length - 1]; // dichtstbijzijnde punt op elk lijnstuk
+      if ((q.lat > p.lat) !== (r.lat > p.lat) && p.lon < (r.lon - q.lon) * (p.lat - q.lat) / (r.lat - q.lat) + q.lon) binnen = !binnen;
+      const dx = (r.lon - q.lon) * k, dy = r.lat - q.lat, n = dx * dx + dy * dy, t = n ? Math.max(0, Math.min(1, ((p.lon - q.lon) * k * dx + (p.lat - q.lat) * dy) / n)) : 0, s = { lat: q.lat + t * dy, lon: q.lon + t * (r.lon - q.lon) };
+      if (m(s) < d) { d = m(s); pt = s; } });
+    if (binnen) d = 0;
+    const mid = { lat: l.reduce((t, q) => t + q.lat, 0) / l.length, lon: l.reduce((t, q) => t + q.lon, 0) / l.length };
+    if (!best || d < best.d) best = { d, ...(m(mid) < 1500 ? mid : pt) };
+  }
+  return best;
+}
+export const leesGezichten = (d, wereld, p, straal) => (d?.features || []).flatMap(f => {
+  const e = f.properties || {}, c = dichtstePunt(f.geometry, p), url = wereld ? e.URL : e.KICHLINK; if (!c || c.d > straal || !e.NAAM || !/^https:/.test(url || '') || (wereld ? e.WAARDE && e.WAARDE !== 'property' : !/beschermd/i.test(e.JURSTATUS || ''))) return [];
+  const { lat, lon } = c, j = /^\d{4}/.exec(String((wereld ? e.JAAR : e.AANGEWEZEN) || ''))?.[0], dorp = /dorp/i.test(e.type || '');
+  return [{ id: `gezicht/${wereld ? 'w' + e.REF_NR : e.BRON_ID}`, naam: `${wereld ? 'Werelderfgoed' : dorp ? 'Dorpsgezicht' : 'Stads- of dorpsgezicht'} ${e.NAAM}`, lat, lon, gebied: true, bescherming: `${wereld ? 'Werelderfgoed (UNESCO)' : 'Rijksbeschermd gezicht'}${j ? `, sinds ${j}` : ''}`, link: [url, wereld ? 'UNESCO' : 'Rijksdienst voor het Cultureel Erfgoed'] }];
+});
+export async function haalGezichten(p, straal, json) {
+  if (registerBij(p) !== 'rce') return [];
+  const [x, y] = naarRD(p.lat, p.lon).map(Math.round), s = Math.min(straal, 2500);
+  const haal = laag => json(`https://services.rce.geovoorziening.nl/rce/wfs?${new URLSearchParams({ service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: `rce:${laag}`, outputFormat: 'application/json', srsName: 'EPSG:4326', count: 30, bbox: `${x - s},${y - s},${x + s},${y + s},EPSG:28992` })}`, {}, 12000);
+  const r = await Promise.allSettled([haal('Townscapes').then(d => leesGezichten(d, false, p, s)), haal('WorldHeritage').then(d => leesGezichten(d, true, p, s))]);
+  return r.flatMap(v => v.value || []);
 }
 
 // Namen, bouwjaren en beschrijvingen staan in de linked data van de Rijksdienst voor het Cultureel Erfgoed.

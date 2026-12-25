@@ -1,7 +1,7 @@
-import { SOORTEN, GROEPEN, PRAKTISCH, STANDAARD, werkSoortenBij, HANDIG, afstand, zoekPlekken, haalRoutes, rangschik, haalTekst, monumentTekst } from './bronnen.js?v=10';
-import { AIS, maakVraag, verklein, deel } from './foto.js?v=10';
-import { REGISTERS, registerUrl } from './registers.js?v=10';
-import { JAREN, inNederland, oudeKaart } from './vroeger.js?v=10';
+import { SOORTEN, GROEPEN, PRAKTISCH, STANDAARD, werkSoortenBij, HANDIG, afstand, zoekPlekken, haalRoutes, rangschik, haalTekst, monumentTekst } from './bronnen.js?v=11';
+import { AIS, maakVraag, verklein, deel } from './foto.js?v=11';
+import { REGISTERS, HELAGEN, registerUrl } from './registers.js?v=11';
+import { JAREN, inNederland, oudeKaart } from './vroeger.js?v=11';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const meter = d => d < 950 ? `${Math.max(10, Math.round(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.0', '').replace('.', ',')} km`;
@@ -111,10 +111,13 @@ async function zoek(p, pasKaart) {
   try {
     const r = await zoekPlekken(p, profiel.straal, profiel.soorten, profiel.handig);
     if (nr !== beurt) return;
-    plekken = r.plekken; handig = r.handig; tekenHandig(); teken();
-    $('status').textContent = [plekken.length ? `${plekken.length} ${plekken.length === 1 ? 'plek' : 'plekken'} binnen ${meter(profiel.straal)}.` : `Binnen ${meter(profiel.straal)} is niets bekend dat bij je profiel past. Kies een grotere afstand of meer onderwerpen.`,
-      r.mis.some(m => m !== 'Vici.org') && `Niet bereikbaar: ${r.mis.filter(m => m !== 'Vici.org').join(', ')}. De lijst kan onvolledig zijn.`,
-      r.extra.length && `Doet nog niet mee: ${r.extra.join(', ')}.`].filter(Boolean).join(' ');
+    const toon = r => { plekken = r.plekken; teken();
+      $('status').textContent = [plekken.length ? `${plekken.length} ${plekken.length === 1 ? 'plek' : 'plekken'} binnen ${meter(profiel.straal)}.` : `Binnen ${meter(profiel.straal)} is niets bekend dat bij je profiel past. Kies een grotere afstand of meer onderwerpen.`,
+        r.mis.some(m => m !== 'Vici.org') && `Niet bereikbaar: ${r.mis.filter(m => m !== 'Vici.org').join(', ')}. De lijst kan onvolledig zijn.`,
+        r.extra.length && `Doet nog niet mee: ${r.extra.join(', ')}.`, r.later && 'Meer plekken en foto’s zoeken…'].filter(Boolean).join(' ');
+    };
+    handig = r.handig; tekenHandig(); toon(r);
+    r.later?.then(x => { if (nr === beurt) toon(x); });
   } catch {
     if (nr !== beurt) return;
     plekken = []; handig = []; tekenHandig(); teken(); $('kop').textContent = 'Zoeken lukte niet';
@@ -153,11 +156,11 @@ const http = u => { try { const x = new URL(u); return /^https?:$/.test(x.protoc
 const TALEN = { en: 'Engels', nl: 'Nederlands', fr: 'Frans', de: 'Duits' };
 async function open(p) {
   const nr = ++dbeurt, t = p.tags;
-  const feiten = [['Afstand', ver(p)], p.sinds && ['Uit', `${p.sinds.tekst} (volgens ${p.sinds.bron})`], p.tot && ['Bestond tot', `${p.tot} (mogelijk is er niets meer te zien)`], p.monument && ['Beschermd', `${p.monument.r === 'rce' ? 'Rijksmonument' : p.monument.rang ? `Grade ${p.monument.rang}` : p.monument.scheduled ? 'Scheduled monument' : 'Listed building'}${p.monument.sinds ? `, sinds ${p.monument.sinds}` : ''} (${REGISTERS[p.monument.r]})`], p.monument?.soortnaam && ['Categorie', p.monument.soortnaam], p.namen?.length && ['Voor', p.namen.join(', ')], t['addr:street'] && ['Adres', `${t['addr:street']} ${t['addr:housenumber'] || ''}`.trim()], t.architect && ['Architect', t.architect], t.fee === 'yes' && ['Toegang', 'Betaald'], t.opening_hours && ['Open', `${t.opening_hours} (kan verouderd zijn)`], t.description && ['Over', t.description], t.inscription && ['Opschrift', t.inscription]].filter(Boolean);
+  const feiten = [['Afstand', ver(p)], p.sinds && ['Uit', `${p.sinds.tekst} (volgens ${p.sinds.bron})`], p.tot && ['Bestond tot', `${p.tot} (mogelijk is er niets meer te zien)`], p.monument && ['Beschermd', `${p.monument.r === 'rce' ? 'Rijksmonument' : [HELAGEN[p.monument.laag], p.monument.rang && `Grade ${p.monument.rang}`].filter(Boolean).join(', ') || 'Listed building'}${p.monument.sinds ? `, sinds ${p.monument.sinds}` : ''} (${REGISTERS[p.monument.r]})`], p.bescherming && ['Beschermd', p.bescherming], p.monument?.soortnaam && ['Categorie', p.monument.soortnaam], p.namen?.length && ['Voor', p.namen.join(', ')], t['addr:street'] && ['Adres', `${t['addr:street']} ${t['addr:housenumber'] || ''}`.trim()], t.architect && ['Architect', t.architect], t.fee === 'yes' && ['Toegang', 'Betaald'], t.opening_hours && ['Open', `${t.opening_hours} (kan verouderd zijn)`], t.description && ['Over', t.description], t.inscription && ['Opschrift', t.inscription]].filter(Boolean);
   const site = http(t.website || t['contact:website']);
-  const links = [site && [site, 'Website'], p.osm && [p.osm, 'OpenStreetMap'], p.monument && [registerUrl(p.monument.r, p.monument.nr), REGISTERS[p.monument.r]], p.vici && [p.vici.url, 'Bekijk op Vici.org'], p.qid && [`https://www.wikidata.org/wiki/${p.qid}`, 'Wikidata'], [`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${p.lat},${p.lon}`, 'Loop erheen']].filter(Boolean);
-  const heeft = Object.keys(p.wiki).length;
-  $('dinhoud').innerHTML = `<div id="dfoto"></div><p class="soort">${SOORTEN[p.soort].een}</p><h2 id="dtitel">${esc(p.naam)}</h2><dl>${feiten.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl><p id="tekst">${heeft ? 'Verhaal ophalen…' : p.vici ? esc(p.vici.tekst || 'Op Vici.org vind je meer over deze plek.') : p.monument ? 'Geen Wikipedia-artikel gevonden. In het monumentenregister vind je de officiële beschrijving.' : PRAKTISCH.includes(p.soort) ? 'Kijk vooraf even of het open is.' : 'Over deze plek is geen Wikipedia-artikel gevonden.'}</p><p id="taalnoot" class="klein">${!heeft && p.vici ? 'Bron: Vici.org (CC BY-SA 3.0).' : ''}</p><div class="links" id="dlinks">${links.map(([u, n]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div><button class="hoofd" type="button" id="dsluit">Sluiten</button>`;
+  const links = [site && [site, 'Website'], p.osm && [p.osm, 'OpenStreetMap'], p.monument && [registerUrl(p.monument.r, p.monument.nr), REGISTERS[p.monument.r]], p.link, p.fotobron && [p.fotobron, 'Foto: Wikimedia Commons'], p.vici && [p.vici.url, 'Bekijk op Vici.org'], p.qid && [`https://www.wikidata.org/wiki/${p.qid}`, 'Wikidata'], [`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${p.lat},${p.lon}`, 'Loop erheen']].filter(Boolean);
+  const heeft = Object.keys(p.wiki).length, uitlegtaal = p.uitleg?.[profiel.taal] ? profiel.taal : p.uitleg?.nl ? 'nl' : 'en', kort = p.uitleg?.[uitlegtaal] || '';
+  $('dinhoud').innerHTML = `<div id="dfoto"></div><p class="soort">${SOORTEN[p.soort].een}</p><h2 id="dtitel">${esc(p.naam)}</h2><dl>${feiten.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl><p id="tekst">${heeft ? 'Verhaal ophalen…' : p.vici ? esc(p.vici.tekst || 'Op Vici.org vind je meer over deze plek.') : kort ? esc(`${kort[0].toUpperCase()}${kort.slice(1)}.`) : p.bescherming ? 'Een gebied dat als geheel beschermd is. Via de link lees je waarom.' : p.monument ? 'Geen Wikipedia-artikel gevonden. In het monumentenregister vind je de officiële beschrijving.' : PRAKTISCH.includes(p.soort) ? 'Kijk vooraf even of het open is.' : 'Over deze plek is geen Wikipedia-artikel gevonden.'}</p><p id="taalnoot" class="klein">${!heeft && p.vici ? 'Bron: Vici.org (CC BY-SA 3.0).' : !heeft && kort ? 'Bron: Wikidata.' : ''}</p><div class="links" id="dlinks">${links.map(([u, n]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div><button class="hoofd" type="button" id="dsluit">Sluiten</button>`;
   $('dsluit').onclick = () => $('detail').close();
   if (!$('detail').open) $('detail').showModal();
   $('detail').scrollTop = 0;
@@ -168,7 +171,9 @@ async function open(p) {
     $('tekst').textContent = 'Beschrijving ophalen…';
     let o = ''; try { o = await monumentTekst(p, profiel.uitleg === 'lang'); } catch { /* link blijft beschikbaar */ }
     if (nr !== dbeurt) return;
+    if (!o && kort) { $('tekst').textContent = `${kort[0].toUpperCase()}${kort.slice(1)}.`; return; }
     $('tekst').textContent = o || 'De officiële beschrijving vind je in het monumentenregister.';
+    $('taalnoot').textContent = '';
     if (o) $('taalnoot').textContent = 'Bron: Rijksdienst voor het Cultureel Erfgoed.';
     return;
   }

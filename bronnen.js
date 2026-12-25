@@ -1,5 +1,6 @@
 // Haalt plekken op uit OpenStreetMap, Wikipedia en Wikidata, voegt ze samen en geeft ze een score.
-import { REGISTERS, registerBij, nummerUitTags, haalRegister, haalOmschrijving } from './registers.js?v=10';
+import { REGISTERS, registerBij, nummerUitTags, haalRegister, haalOmschrijving, haalGezichten } from './registers.js?v=11';
+import { haalWikidata, vraagWikidata, commonsFoto, commonsPagina } from './wikidata.js?v=11';
 
 export const SOORTEN = {
   kerk:     { naam: 'Kerken', een: 'Kerk', kleur: '#7a3b69' },
@@ -360,7 +361,7 @@ export function voegViciToe(plekken, vici) {
 function soortVanMonument(m) {
   const t = m.soortnaam;
   if (m.r === 'rce') {
-    if (/^archeologie/i.test(t)) return 'archeo';
+    if (/^archeolog/i.test(t)) return 'archeo';
     if (/^(kerk en|kapel|klooster)/i.test(t)) return 'kerk';
     if (/molen/i.test(t)) return 'molen';
     if (/^kasteel/i.test(t)) return 'kasteel';
@@ -368,8 +369,11 @@ function soortVanMonument(m) {
     if (/^gedenkteken/i.test(t)) return 'gedenk';
     return /^tuin/i.test(t) ? 'tuin' : 'historisch';
   }
-  if (m.scheduled) return /\bcastle\b/i.test(m.naam) ? 'kasteel' : /\b(church|priory|abbey|chapel|friary)\b/i.test(m.naam) ? 'kerk' : /\bwindmill\b/i.test(m.naam) ? 'molen' : 'archeo';
-  if (BIJZAAK.test(m.naam) || /\b(farmhouse|lodge|school|farm|rectory|vicarage|church (house|hall|room)|mill house|manor house|milestone|hall farm)\b/i.test(m.naam)) return 'historisch';
+  if (m.laag === 'park') return 'tuin';
+  if (m.laag === 'slagveld') return 'oorlog';
+  if (m.laag === 'wereld') return 'historisch';
+  if (m.laag) return /\bcastle\b/i.test(m.naam) ? 'kasteel' : /\b(church|priory|abbey|chapel|friary)\b/i.test(m.naam) ? 'kerk' : /\bwindmill\b/i.test(m.naam) ? 'molen' : 'archeo';
+  if (BIJZAAK.test(m.naam) || /\b(farmhouse|\w+ house|lodge|school|farm|rectory|vicarage|church (house|hall|room)|mill house|manor house|milestone|hall farm)\b/i.test(m.naam)) return 'historisch';
   // Alleen de naam zelf telt, niet 'House 120m South of the Mill'.
   const kop = m.naam.split(/\s+(?=c?\d+\s?(m|metres|yards)\b|(north|south|east|west|at|to|near|adjoining|attached|opposite)\b)/i)[0], s = soortenVanTekst(kop)[0];
   return s === 'molen' && !/(mill|mill house)$/i.test(kop) ? 'historisch' : s || 'historisch';
@@ -380,23 +384,54 @@ const GEWOON = /woonhuis|woning|bijgebouw|onderdeel|onderdelen woning|erfscheidi
 
 export function voegMonumentenToe(plekken, monumenten, soorten, hier) {
   for (const p of plekken) { const m = nummerUitTags(p.tags); if (m) p.monument = m; }
+  const GEBIED = new Set(['park', 'slagveld', 'wereld']);
   const nieuw = [];
   for (const m of monumenten) {
     const k = kern(m.naam), hoort = soortVanMonument(m);
     const vrij = plekken.filter(q => !q.monument && q.soort === hoort);
     const p = plekken.find(q => q.monument?.r === m.r && q.monument.nr === m.nr)
-      || vrij.find(q => { const n = kern(q.osmNaam || q.naam); return q.echteNaam && afstand(q, m) < 150 && n.length > 0 && k.length > 0 && (n.every(w => k.includes(w)) || k.every(w => n.includes(w))); })
+      || vrij.find(q => { const n = kern(q.osmNaam || q.naam); return q.echteNaam && afstand(q, m) < (GEBIED.has(m.laag) ? 600 : 150) && n.length > 0 && k.length > 0 && (n.every(w => k.includes(w)) || k.every(w => n.includes(w))); })
       || (['kerk', 'molen', 'kasteel'].includes(hoort) && !BIJZAAK.test(m.naam) && vrij.map(q => ({ q, d: afstand(q, m) })).filter(x => x.d < 40).sort((a, b) => a.d - b.d)[0]?.q);
     if (p) { p.monument = m; if (m.jaar && !p.sinds) p.sinds = { tekst: m.jaar, bron: REGISTERS.rce }; continue; }
     const top = /^(I|II\*)$/.test(m.rang), naam = m.naam || m.soortnaam;
-    if (!naam || !soorten.includes(hoort) || (!top && BIJZAAK.test(m.naam)) || (!m.naam && GEWOON.test(m.soortnaam))) continue;
-    if (nieuw.some(q => q.naam === naam && afstand(q, m) < 200)) continue; // onderdelen van hetzelfde complex
-    nieuw.push({ id: `${m.r}/${m.nr}`, naam, soort: hoort, lat: m.lat, lon: m.lon, echteNaam: !!m.naam, tags: {}, qid: null, wiki: {}, monument: m, ...(m.jaar ? { sinds: { tekst: m.jaar, bron: REGISTERS.rce } } : {}) });
+    if (!naam || !soorten.includes(hoort) || (!top && !GEBIED.has(m.laag) && BIJZAAK.test(m.naam)) || (!m.naam && GEWOON.test(m.soortnaam))) continue;
+    if (nieuw.some(q => q.id === `${m.r}/${m.nr}` || (q.naam === naam && q.soort === hoort && afstand(q, m) < 200))) continue; // onderdelen van hetzelfde complex
+    nieuw.push({ id: `${m.r}/${m.nr}`, naam, soort: hoort, lat: m.lat, lon: m.lon, echteNaam: !!m.naam, tags: {}, qid: null, wiki: {}, monument: m, gebied: GEBIED.has(m.laag), ...(m.jaar ? { sinds: { tekst: m.jaar, bron: REGISTERS.rce } } : {}) });
   }
   // Oude binnensteden hebben er honderden: de belangrijkste altijd, van de rest de dichtstbijzijnde.
   const top = m => /^(I|II\*)$/.test(m.monument.rang);
   const rest = nieuw.filter(m => !top(m)).sort((a, b) => afstand(hier, a) - afstand(hier, b)).slice(0, 40);
   return [...plekken, ...nieuw.filter(top), ...rest];
+}
+// Wikidata kent van veel plekken het monumentnummer: zo herkennen we dezelfde plek in het register.
+export function koppelWikidata(plekken, wd) {
+  const per = new Map(wd.map(x => [x.qid, x]));
+  for (const p of plekken) { const x = p.qid && per.get(p.qid); if (x) verrijk(p, x); }
+}
+function verrijk(p, x) {
+  p.qid ||= x.qid; p.wiki = { ...x.wiki, ...p.wiki }; p.uitleg = x.uitleg;
+  if (!p.foto && x.foto) { p.foto = commonsFoto(x.foto); p.fotobron = commonsPagina(x.foto); }
+  if (!p.monument) { if (/^\d{7}$/.test(x.he)) p.monument = { r: 'he', nr: x.he, rang: '' }; else if (/^\d{3,6}$/.test(x.rce)) p.monument = { r: 'rce', nr: x.rce, rang: '' }; }
+}
+const groot = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+export function voegWikidataToe(plekken, wd, soorten) {
+  const bekend = new Set(plekken.map(p => p.qid).filter(Boolean)), nieuw = [];
+  for (const x of wd) {
+    if (bekend.has(x.qid)) continue;
+    const naam = groot(x.namen.nl || x.namen.en), k = kern(naam), nummer = x.he || x.rce;
+    if (!naam || /^Q\d+$/.test(naam)) continue;
+    const algemeen = /^(oorlogsmonument|war memorial|gedenksteen|gedenkteken|plaquette|monument|kunstwerk)$/i.test(naam);
+    const zelfdeSoort = plekken.filter(q => !q.qid && x.soorten.includes(q.soort));
+    const p = (nummer && plekken.find(q => !q.qid && q.monument?.nr === nummer && q.monument.r === (x.he ? 'he' : 'rce')))
+      || zelfdeSoort.find(q => { const n = kern(q.osmNaam || q.naam); return q.echteNaam && n.length > 0 && k.length > 0 && afstand(q, x) < 150 && (n.every(w => k.includes(w)) || k.every(w => n.includes(w))); })
+      || zelfdeSoort.map(q => ({ q, d: afstand(q, x) })).filter(({ q, d }) => d < 25 && (!q.echteNaam || algemeen) && q.tags?.memorial !== 'stolperstein').sort((a, b) => a.d - b.d)[0]?.q;
+    if (p) { verrijk(p, x); if (!p.echteNaam && !algemeen) { p.naam = naam; p.echteNaam = true; } continue; }
+    if (nummer) continue; // staat in het register, maar is daar bewust weggelaten
+    const soort = x.soorten.find(s => soorten.includes(s)); if (!soort || nieuw.length >= 60) continue;
+    const q = { id: `wd/${x.qid}`, naam, soort, lat: x.lat, lon: x.lon, echteNaam: !algemeen, tags: {}, qid: x.qid, wiki: {} };
+    verrijk(q, x); nieuw.push(q);
+  }
+  return [...plekken, ...nieuw];
 }
 export const monumentTekst = (p, lang) => haalOmschrijving(p.monument.nr, json, lang);
 
@@ -426,7 +461,7 @@ export async function haalDatums(plekken) {
   const lijst = `VALUES ?i{${ids.map(i => 'wd:' + i).join(' ')}}`;
   const deelvraag = (e, naam) => `{${lijst} ?i p:${e}/psv:${e} ?n. ?n wikibase:timeValue ?t; wikibase:timePrecision ?p. BIND("${naam}" AS ?s)}`;
   const q = `SELECT ?i ?t ?p ?s WHERE{${deelvraag('P571', 'van')} UNION ${deelvraag('P576', 'tot')}}`;
-  const d = await json(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(q)}`, {}, 12000);
+  const d = await vraagWikidata(q, json);
   const per = { van: {}, tot: {} };
   for (const b of d.results.bindings) per[b.s.value][b.i.value.split('/').pop()] ||= jaartal(b.t.value, +b.p.value);
   for (const p of plekken) {
@@ -435,19 +470,36 @@ export async function haalDatums(plekken) {
   }
 }
 
-export async function zoekPlekken(p, straal, soorten, handig = false) {
+const fouttekst = x => String(x.reason?.message || x.reason).replace(/^[\w.-]+\.\w+: /, '').slice(0, 160);
+// Wikidata reageert de ene keer direct en de andere keer pas na tien seconden. Duurt het te lang, dan komt eerst
+// de lijst zonder Wikidata en levert `later` de aangevulde lijst.
+export async function zoekPlekken(p, straal, soorten, handig = false, geduld = 2500) {
   const namen = ['OpenStreetMap', 'Wikipedia (Engels)', 'Wikipedia (Nederlands)'];
-  const r = await Promise.allSettled([haalOverpass(p, straal, soorten, handig), haalWikipedia('en', p, straal), haalWikipedia('nl', p, straal), soorten.includes('archeo') ? haalVici(p, straal) : [], haalRegister(p, straal, json)]);
+  const wikidata = Promise.allSettled([haalWikidata(p, straal, soorten, json)]).then(([x]) => x);
+  const r = await Promise.allSettled([haalOverpass(p, straal, soorten, handig), haalWikipedia('en', p, straal), haalWikipedia('nl', p, straal), soorten.includes('archeo') ? haalVici(p, straal) : [], haalRegister(p, straal, json), soorten.includes('historisch') ? haalGezichten(p, straal, json) : []]);
+  const [osm, en, nl, vici, monumenten, gezichten] = r.map(x => x.value || []);
   const mis = namen.filter((_, i) => r[i].status === 'rejected');
   // Extra bronnen: vallen ze uit, dan is de lijst nog steeds goed bruikbaar.
-  const extra = [[r[3], 'Vici.org'], [r[4], REGISTERS[registerBij(p)]]].filter(([x]) => x.status === 'rejected').map(([x, naam]) => `${naam} (${String(x.reason?.message || x.reason).replace(/^[\w.-]+\.\w+: /, '').slice(0, 160)})`);
-  if (mis.length === 3 && !r[3].value?.length && !r[4].value?.length) throw new Error('geen bron bereikbaar');
-  const [osm, en, nl, vici, monumenten] = r.map(x => x.value || []);
-  const plekken = voegMonumentenToe(voegViciToe(voegSamen(osm.plekken || [], [...en, ...nl], soorten), vici), monumenten, soorten, p);
-  for (const q of plekken) { const s = osmDatum(q.tags?.start_date); if (s) q.sinds = { tekst: s, bron: 'OpenStreetMap' }; }
-  for (const q of plekken) { const m = KANWEG.has(q.soort) && /\(\d{4}\s?[-–]\s?(\d{4})\)$/.exec(q.naam); if (m) q.tot = m[1]; }
-  try { await haalDatums(plekken); } catch { mis.push('Wikidata'); }
-  return { plekken, handig: osm.handig || [], mis, extra };
+  const extra = [[r[3], 'Vici.org'], [r[4], REGISTERS[registerBij(p)]]].filter(([x]) => x.status === 'rejected').map(([x, naam]) => `${naam} (${fouttekst(x)})`);
+  const bouw = wd => {
+    const basis = voegViciToe(voegSamen(osm.plekken || [], [...en, ...nl], soorten), vici.map(v => ({ ...v })));
+    koppelWikidata(basis, wd);
+    const plekken = voegWikidataToe(voegMonumentenToe(basis, monumenten, soorten, p), wd, soorten);
+    plekken.push(...gezichten.map(g => ({ ...g, soort: 'historisch', echteNaam: true, tags: {}, qid: null, wiki: {} })));
+    for (const q of plekken) { const s = osmDatum(q.tags?.start_date); if (s) q.sinds = { tekst: s, bron: 'OpenStreetMap' }; }
+    for (const q of plekken) { const m = KANWEG.has(q.soort) && /\(\d{4}\s?[-–]\s?(\d{4})\)$/.exec(q.naam); if (m) q.tot = m[1]; }
+    return plekken;
+  };
+  const uit = (plekken, m = mis, x = extra) => ({ plekken, handig: osm.handig || [], mis: m, extra: x });
+  const alles = wikidata.then(async w => {
+    const plekken = bouw(w.value || []), x = w.status === 'rejected' ? [...extra, `Wikidata (${fouttekst(w)})`] : extra;
+    let m = mis; try { await haalDatums(plekken); } catch { if (w.status === 'fulfilled') m = [...mis, 'Wikidata']; }
+    return uit(plekken, m, x);
+  });
+  const leeg = mis.length === 3 && !vici.length && !monumenten.length;
+  const klaar = leeg ? await alles : await Promise.race([alles, new Promise(ok => setTimeout(ok, geduld))]);
+  if (leeg && !klaar.plekken.length) throw new Error('geen bron bereikbaar');
+  return klaar || { ...uit(bouw([])), later: alles };
 }
 
 // Afstand telt voor 40 punten; de rest is hoeveel er over de plek te vertellen is.
